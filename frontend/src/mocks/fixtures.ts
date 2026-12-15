@@ -3,6 +3,12 @@
 // /portfolio/{id}/insight, /portfolio/{id}/audio on 2026-09-27.
 // If the backend schema changes, re-pull real responses — don't hand-edit shapes here.
 
+import type {
+  PortfolioAudio,
+  PortfolioGraph,
+  PortfolioInsight,
+} from "../hooks/usePortfolioData";
+
 export const health = { status: "ok" };
 
 export const portfolios = [
@@ -11,7 +17,7 @@ export const portfolios = [
   { id: 3, name: "Energy Transition" },
 ];
 
-export const graphs: Record<number, any> = {
+export const graphs: Record<number, PortfolioGraph> = {
   1: {
     portfolio_id: 1,
     portfolio_name: "AI Infrastructure",
@@ -99,7 +105,7 @@ export const graphs: Record<number, any> = {
   },
 };
 
-export const insights: Record<number, any> = {
+export const insights: Record<number, PortfolioInsight> = {
   1: {
     portfolio_id: 1,
     portfolio_name: "AI Infrastructure",
@@ -157,7 +163,7 @@ export const insights: Record<number, any> = {
   },
 };
 
-export const audio: Record<number, any> = {
+export const audio: Record<number, PortfolioAudio> = {
   1: {
     portfolio_id: 1,
     holdings: {

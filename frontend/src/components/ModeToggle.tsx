@@ -13,6 +13,7 @@ const Wrapper = styled.div`
 `;
 
 const SectionLabel = styled.div`
+  font-weight: 600;
   color: ${(p) => p.theme.textMuted};
   font-size: 11px;
   letter-spacing: 1.5px;
@@ -56,7 +57,7 @@ const Item = styled.button<{ $active: boolean }>`
 export function ModeToggle({ mode, onToggle }: ModeToggleProps) {
   return (
     <Wrapper>
-      <SectionLabel>Mode</SectionLabel>
+      <SectionLabel as="h2">Mode</SectionLabel>
       <Group role="group" aria-label="Display mode selection">
         <Item
           type="button"

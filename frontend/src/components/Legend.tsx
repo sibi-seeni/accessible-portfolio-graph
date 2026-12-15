@@ -1,5 +1,6 @@
 import { useState } from "react";
 import styled, { useTheme } from "styled-components";
+import { VisuallyHidden } from "./ui/primitives";
 import {
   GROUP_COLOR,
   GROUP_DASH,
@@ -21,6 +22,7 @@ const LegendBox = styled.div`
 `;
 
 const LegendTitle = styled.div`
+  font-weight: 600;
   color: ${(p) => p.theme.textMuted};
   font-size: 11px;
   text-transform: uppercase;
@@ -84,8 +86,8 @@ const LegendPill = styled.button`
   align-items: center;
   gap: 8px;
   background: ${(p) => p.theme.surface};
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
   border: 1px solid ${(p) => p.theme.border};
   border-radius: 24px;
   padding: 10px 18px;
@@ -203,7 +205,8 @@ export function Legend() {
         >
           −
         </LegendMinimizeButton>
-        <LegendTitle>Asset Class</LegendTitle>
+        <VisuallyHidden as="h2">Legend</VisuallyHidden>
+        <LegendTitle as="h3">Asset Class</LegendTitle>
         {ASSET_CLASS_LEGEND.map((row) => (
           <LegendRow key={row.assetClass}>
             <AssetClassIcon assetClass={row.assetClass} />
@@ -231,7 +234,7 @@ export function Legend() {
           <LegendLabel>Part of the flagged concentration</LegendLabel>
         </LegendRow>
         <LegendDivider />
-        <LegendTitle>Exposure Type</LegendTitle>
+        <LegendTitle as="h3">Exposure Type</LegendTitle>
         {exposureRows.map((row) => (
           <LegendRow key={row.label}>
             <svg width={32} height={12} aria-hidden="true">

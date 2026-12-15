@@ -1,5 +1,8 @@
+import { useState } from "react";
 import styled from "styled-components";
 import { AudioNarrationBar } from "../components/AudioNarrationBar";
+import { ConcentrationPanel } from "../components/ConcentrationPanel";
+import { GraphLoading } from "../components/GraphLoading";
 import { GraphStage } from "../components/GraphStage";
 import { GraphControls, LayoutSwitch, OfflineBadge } from "../components/LayoutControls";
 import { Legend } from "../components/Legend";
@@ -8,13 +11,14 @@ import { NewPortfolio } from "../components/NewPortfolio";
 import { PortfolioSelector } from "../components/PortfolioSelector";
 import { QueryPanel } from "../components/QueryPanel";
 import { ToolBody, ToolTabs } from "../components/tools/ToolTabs";
-import { Badge } from "../components/ui/primitives";
+import { Badge, SkipLink } from "../components/ui/primitives";
 import { useExplorer } from "../state/ExplorerContext";
 import type { LayoutProps } from "./types";
 
 // The narration bar (audio mode) sits above the grid in normal flow, so it
 // can never cover the header; the grid takes the remaining height.
 const Page = styled.div`
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -109,8 +113,13 @@ const StageCaption = styled.div`
   display: flex;
   gap: 8px;
   align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
   font-size: 12px;
   color: ${(p) => p.theme.textMuted};
+  /* A surface, so the caption never sits directly on graph labels. */
+  background: ${(p) => p.theme.surface};
+  border: 1px solid ${(p) => p.theme.border};
   pointer-events: none;
 `;
 
@@ -139,16 +148,10 @@ const InspectorBody = styled.div`
   padding: 16px;
 `;
 
-const Loading = styled.div`
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  font-size: 12px;
-  color: ${(p) => p.theme.textMuted};
-`;
 
 export function WorkspaceLayout(props: LayoutProps) {
   const { online, highlight } = useExplorer();
+  const [insightCollapsed, setInsightCollapsed] = useState(false);
   const holdings = props.graph.nodes.filter((n) => n.type === "holding").length;
   const linked = props.graph.nodes.filter((n) => n.type === "exposure").length;
 
@@ -157,6 +160,8 @@ export function WorkspaceLayout(props: LayoutProps) {
       {props.mode === "audio" && props.narrationPortfolio && (
         <AudioNarrationBar portfolio={props.narrationPortfolio} />
       )}
+      <SkipLink href="#graph-main">Skip to graph</SkipLink>
+      <SkipLink href="#inspector">Skip to tools</SkipLink>
       <Shell>
         <Top>
           <Brand>Xposure</Brand>
@@ -180,7 +185,7 @@ export function WorkspaceLayout(props: LayoutProps) {
           <QueryPanel portfolioId={props.selectedPortfolioId} onResult={props.onQueryResult} />
           <Legend />
         </Rail>
-        <Stage id="graph-main" aria-label="Portfolio graph visualization">
+        <Stage id="graph-main" aria-label="Portfolio graph visualization" tabIndex={-1}>
           <GraphStage
             portfolioId={props.selectedPortfolioId}
             active
@@ -189,15 +194,21 @@ export function WorkspaceLayout(props: LayoutProps) {
             queryResult={props.queryResult}
             isAudioVisualMode={props.mode === "audio"}
           />
-          {props.loading && <Loading role="status">Loading…</Loading>}
+          {props.loading && <GraphLoading />}
           <StageCaption>
             {holdings} holdings{linked > 0 && ` · ${linked} linked assets`}
             {highlight && <Badge>{highlight.label}</Badge>}
           </StageCaption>
         </Stage>
-        <Inspector aria-label="Inspector">
+        <Inspector id="inspector" aria-label="Inspector" tabIndex={-1}>
+          <ConcentrationPanel
+            variant="strip"
+            collapsed={insightCollapsed}
+            onCollapsedChange={setInsightCollapsed}
+            transcript={props.audio?.risk.transcript}
+          />
           <InspectorTabs>
-            <ToolTabs />
+            <ToolTabs stacked />
           </InspectorTabs>
           <InspectorBody>
             <ToolBody />

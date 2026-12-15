@@ -23,6 +23,7 @@ import { DURATION } from "../styles/motion";
 import {
   ASSET_CLASS_SHAPE,
   GROUP_COLOR,
+  VIA_LABEL,
   VIA_TO_GROUP,
   assetClassOf,
   sectorColor,
@@ -420,7 +421,14 @@ export function PortfolioGraph({
   const graphRef = useRef<ForceGraphHandle | undefined>(undefined);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+  // A connection of the focused node, walked with the up/down arrows.
+  const [focusedLinkId, setFocusedLinkId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  // A one-off spoken note (e.g. "No connections"), cleared on the next key.
+  const [notice, setNotice] = useState("");
+  // The focus ring is drawn only while the graph itself has keyboard focus,
+  // so it never lingers on a node after focus has moved to a panel.
+  const [graphFocused, setGraphFocused] = useState(false);
 
   const data = useMemo(
     () => ({
@@ -527,7 +535,8 @@ export function PortfolioGraph({
       const labelFor = (max: number) => (emphasized ? node.label : truncate(node.label, max));
 
       ctx.save();
-      ctx.globalAlpha = isDimmed(node.id) ? 0.18 : 1;
+      // Dimmed, not erased: the rest of the portfolio stays legible as context.
+      ctx.globalAlpha = isDimmed(node.id) ? 0.38 : 1;
 
       if (node.type === "sector") {
         const color = sectorColor(node.label);
@@ -580,6 +589,9 @@ export function PortfolioGraph({
         }
         if (node.id === selectedNodeId) {
           drawSelection(ctx, x, y, EXTERNAL_RADIUS, theme.accent);
+        }
+        if (graphFocused && node.id === focusedNodeId) {
+          strokeRing(ctx, x, y, EXTERNAL_RADIUS + 10, theme.focus, 1, 2.5);
         }
 
         drawLabel(
@@ -641,7 +653,7 @@ export function PortfolioGraph({
 
       // Keyboard focus is a solid ring, so it never reads as the dashed
       // selection ring or a dashed edge style.
-      if (node.id === focusedNodeId) {
+      if (graphFocused && node.id === focusedNodeId) {
         strokeRing(ctx, x, y, r + 13, theme.focus, 1, 2.5);
       }
 
@@ -663,6 +675,7 @@ export function PortfolioGraph({
       contributingTickers,
       highlightedNodes,
       focusedNodeId,
+      graphFocused,
       hoveredNodeId,
       isDimmed,
       theme,
@@ -684,7 +697,7 @@ export function PortfolioGraph({
       const highlighted = highlightedEdges.has(link.id);
 
       ctx.setLineDash(dash);
-      ctx.globalAlpha = dimOthers && !highlighted ? alpha * 0.15 : alpha;
+      ctx.globalAlpha = dimOthers && !highlighted ? alpha * 0.35 : alpha;
       ctx.strokeStyle = strokeStyle;
       ctx.lineWidth = lineWidth;
 
@@ -699,33 +712,69 @@ export function PortfolioGraph({
       ctx.lineTo(target.x ?? 0, target.y ?? 0);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // The connection being walked by keyboard: a solid focus-coloured line.
+      if (graphFocused && link.id === focusedLinkId) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = theme.focus;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(source.x ?? 0, source.y ?? 0);
+        ctx.lineTo(target.x ?? 0, target.y ?? 0);
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
     },
-    [highlightedEdges, dimOthers, theme]
+    [highlightedEdges, dimOthers, theme, focusedLinkId, graphFocused]
   );
 
+  const connectionsOf = (nodeId: string) =>
+    data.links.filter(
+      (link) =>
+        link.type !== "belongs_to_sector" &&
+        (endpointId(link.source as string | GraphNodeObject) === nodeId ||
+          endpointId(link.target as string | GraphNodeObject) === nodeId)
+    );
+
+  const focusNode = (nodeId: string) => {
+    setFocusedNodeId(nodeId);
+    setFocusedLinkId(null);
+    const node = data.nodes.find((candidate) => candidate.id === nodeId) as
+      | GraphNodeObject
+      | undefined;
+    if (isAudioVisualMode && node?.type === "holding") {
+      void playNodeTone(node.sector, node.x ?? 0, size.width);
+    }
+  };
+
+  // Keyboard model: ←/→ holdings (left to right, matching the stereo pan),
+  // ↑/↓ the focused node's connections, Enter opens details or follows the
+  // connection, Esc steps back out (connection, then details).
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!graphData) return;
+    setNotice("");
 
     if (event.key === "Escape") {
+      if (focusedLinkId) {
+        event.preventDefault();
+        setFocusedLinkId(null);
+        return;
+      }
       if (!selectedNodeId) return;
       event.preventDefault();
       onNodeClick?.(null);
       return;
     }
 
-    const holdings = data.nodes
-      .filter((node) => node.type === "holding")
-      .map((node) => ({
-        id: node.id,
-        sector: node.sector ?? "",
-        x: (node as { x?: number }).x ?? 0,
-      }));
-    if (holdings.length === 0) return;
-
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const ordered = data.nodes
+        .filter((node) => node.type === "holding")
+        .sort(
+          (a, b) =>
+            ((a as GraphNodeObject).x ?? 0) - ((b as GraphNodeObject).x ?? 0)
+        );
+      if (ordered.length === 0) return;
       event.preventDefault();
-      const ordered = [...holdings].sort((a, b) => a.x - b.x);
       const currentIndex = focusedNodeId
         ? ordered.findIndex((node) => node.id === focusedNodeId)
         : -1;
@@ -736,20 +785,45 @@ export function PortfolioGraph({
             ? 0
             : ordered.length - 1
           : (currentIndex + delta + ordered.length) % ordered.length;
-      const next = ordered[nextIndex];
-      setFocusedNodeId(next.id);
-      if (isAudioVisualMode) void playNodeTone(next.sector, next.x, size.width);
+      focusNode(ordered[nextIndex].id);
+      return;
+    }
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!focusedNodeId) return;
+      event.preventDefault();
+      const links = connectionsOf(focusedNodeId);
+      if (links.length === 0) {
+        setFocusedLinkId(null);
+        setNotice("No connections from here.");
+        return;
+      }
+      const currentIndex = links.findIndex((link) => link.id === focusedLinkId);
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const nextIndex =
+        currentIndex < 0
+          ? delta === 1
+            ? 0
+            : links.length - 1
+          : (currentIndex + delta + links.length) % links.length;
+      setFocusedLinkId(links[nextIndex].id);
       return;
     }
 
     if (event.key === "Enter" || event.key === " ") {
       if (!focusedNodeId) return;
-      const focused = data.nodes.find(
-        (node) => node.id === focusedNodeId && node.type === "holding"
-      );
-      if (!focused) return;
       event.preventDefault();
-      onNodeClick?.(focused);
+      const link = focusedLinkId
+        ? data.links.find((candidate) => candidate.id === focusedLinkId)
+        : undefined;
+      if (link) {
+        const from = endpointId(link.source as string | GraphNodeObject);
+        const to = endpointId(link.target as string | GraphNodeObject);
+        focusNode(from === focusedNodeId ? to : from);
+        return;
+      }
+      const focused = data.nodes.find((node) => node.id === focusedNodeId);
+      if (focused && focused.type !== "sector") onNodeClick?.(focused);
     }
   };
 
@@ -767,7 +841,9 @@ export function PortfolioGraph({
       node.label,
       `${node.sector ?? "unknown"} sector`,
       assetClassOf(node).replace(/_/g, " "),
-      `${Math.round((node.weight ?? 0) * 100)}% of portfolio`,
+      node.type === "holding"
+        ? `${Math.round((node.weight ?? 0) * 100)}% of portfolio`
+        : `not held, ${node.hop ?? "?"} step${node.hop === 1 ? "" : "s"} out`,
     ];
     if (concentration && node.ticker && concentration.tickers.includes(node.ticker)) {
       parts.push(
@@ -778,7 +854,27 @@ export function PortfolioGraph({
     return parts.join(", ");
   }
 
-  const focusedAnnouncement = focusedNode ? describeFocus(focusedNode) : "";
+  function describeLink(nodeId: string, linkId: string): string {
+    const links = connectionsOf(nodeId);
+    const index = links.findIndex((link) => link.id === linkId);
+    const link = links[index];
+    if (!link) return "";
+    const from = endpointId(link.source as string | GraphNodeObject);
+    const outgoing = from === nodeId;
+    const otherId = outgoing ? endpointId(link.target as string | GraphNodeObject) : from;
+    const other = data.nodes.find((node) => node.id === otherId);
+    return `Connection ${index + 1} of ${links.length}: ${
+      outgoing ? "leads to" : "comes from"
+    } ${other?.label ?? otherId}, ${VIA_LABEL[link.type] ?? link.type}. Enter to go there.`;
+  }
+
+  const focusedAnnouncement =
+    notice ||
+    (focusedNode && focusedLinkId
+      ? describeLink(focusedNode.id, focusedLinkId)
+      : focusedNode
+        ? describeFocus(focusedNode)
+        : "");
 
   const linkedCount = source?.nodes.filter((node) => node.type === "exposure").length ?? 0;
   const statusText = source
@@ -796,12 +892,18 @@ export function PortfolioGraph({
       ref={containerRef}
       tabIndex={interactive ? 0 : -1}
       role={interactive ? "application" : undefined}
-      aria-roledescription={interactive ? "exposure graph" : undefined}
+      aria-roledescription={interactive ? "graph" : undefined}
       aria-label={
         interactive && source ? `${source.portfolio_name} exposure graph` : undefined
       }
       aria-describedby={interactive ? hintId : undefined}
       onKeyDown={handleKeyDown}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) setGraphFocused(true);
+      }}
+      onBlur={(event) => {
+        if (event.target === event.currentTarget) setGraphFocused(false);
+      }}
     >
       {size.width > 0 && size.height > 0 && (
         <TypedForceGraph2D
@@ -872,10 +974,18 @@ export function PortfolioGraph({
         />
       )}
       {interactive && (
-        <KeyHint id={hintId}>
-          <kbd>←</kbd> <kbd>→</kbd> move between holdings · <kbd>Enter</kbd> open
-          details · <kbd>Esc</kbd> close details
-        </KeyHint>
+        <>
+          {/* Screen readers get words; sighted keyboard users get the glyphs. */}
+          <span id={hintId} style={visuallyHidden}>
+            Use left and right arrows to move between holdings, up and down
+            arrows to step through a holding's connections, Enter to open
+            details or follow a connection, and Escape to go back.
+          </span>
+          <KeyHint aria-hidden="true">
+            <kbd>←</kbd> <kbd>→</kbd> holdings · <kbd>↑</kbd> <kbd>↓</kbd> connections ·{" "}
+            <kbd>Enter</kbd> open or follow · <kbd>Esc</kbd> back
+          </KeyHint>
+        </>
       )}
       {interactive && (
         <div role="status" aria-live="polite" aria-label="Graph status" style={visuallyHidden}>

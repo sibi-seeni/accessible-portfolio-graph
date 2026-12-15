@@ -30,11 +30,12 @@ const Preset = styled.button`
   border-radius: 999px;
   cursor: pointer;
   color: ${(p) => p.theme.text};
-  background: transparent;
-  border: 1px dashed ${(p) => p.theme.borderStrong};
+  background: ${(p) => p.theme.surface};
+  /* Solid, not dashed: dashed means "proposed, awaiting review" elsewhere. */
+  border: 1px solid ${(p) => p.theme.border};
 
   &:hover {
-    border-style: solid;
+    border-color: ${(p) => p.theme.borderStrong};
   }
 `;
 

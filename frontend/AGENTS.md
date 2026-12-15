@@ -163,7 +163,44 @@ against this before wiring the real fetch calls.
   Add, Agent, Review) and call `src/api/client.ts`.
 - Tool results set a `highlight` (node + edge ids) that dims the rest of the
   graph; question answers still use the gold rings without dimming.
-- Sonification, keyboard navigation and the narration bar are unchanged.
+- Tool panels are grouped: Explore (Inspect, Paths, Shock, Themes) and Data
+  (Add, Agent, Review). The Data panels are lazy-loaded.
+
+## Conventions (UI polish pass, 2026-12)
+
+- **Colours:** read from the theme (`src/styles/theme.ts`), including
+  `onAccent`, `successSoft`, `warningSoft` and `graph.highlight`. Data
+  encodings (sector palette, edge group colours `GROUP_COLOR`, dashes
+  `GROUP_DASH`) live in `src/config/visualConfig.ts`; the legend and inspector
+  read the same values the graph draws with. Red is reserved for the flagged
+  concentration (Automotive is teal for that reason).
+- **Contrast:** light-theme semantic colours are tuned to clear 4.5:1 as small
+  text on their surfaces. Re-check with real numbers before changing them.
+- **Motion:** use `EASE_OUT` and `DURATION` from `src/styles/motion.ts`. No
+  bouncy easing. Everything must honour `prefers-reduced-motion`: CSS via the
+  media query, canvas via `usePrefersReducedMotion()` (still rings, no edge
+  particles, no particle field).
+- **Graph performance:** Canvas "ghost" graphs (inactive portfolios) are
+  paused after they draw; only the active graph animates. The camera fits on
+  engine stop, never on a timer.
+- **Concentration insight:** `ConcentrationPanel` is persistent in both layouts
+  (pinned above the tools in Workspace; card or drawer strip in Canvas). Its
+  headline is "N% of portfolio weight is exposed to <theme>", which is exactly
+  what `app/insight.py` computes. "Show on graph" highlights contributing
+  holdings and `exposure_edge_ids` only, never `insight.sector`.
+- **Keyboard model for the graph** (one tab stop, `role="application"`):
+  ←/→ holdings left to right (matching stereo pan), ↑/↓ the focused node's
+  connections, Enter opens details or follows the connection, Esc steps back.
+  Tones play only in Audio-Visual mode; navigation works in both modes.
+- **Focus:** opening details never pulls focus out of the graph; closing a
+  panel returns focus to the graph (`utils/focusGraph.ts`) or the tab that
+  opened it. Never let focus fall to `<body>`.
+- **Destructive actions** (remove holding, delete connection) report what
+  happened in a toast with Undo (`notify` from `useExplorer`).
+- **Audio:** Tone.js loads on first use via `hooks/loadTone.ts`; never import
+  it statically.
+- **API:** one base URL (`BASE_URL` in `src/api/client.ts`); call the backend
+  through `api.*`.
 
 ## Scope reminders
 

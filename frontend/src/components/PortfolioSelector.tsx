@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useId, useRef, type KeyboardEvent } from "react";
 import styled from "styled-components";
 import { DURATION } from "../styles/motion";
 
@@ -18,6 +18,7 @@ const Wrapper = styled.div`
 `;
 
 const SectionLabel = styled.div`
+  font-weight: 600;
   color: ${(p) => p.theme.textMuted};
   font-size: 11px;
   letter-spacing: 1.5px;
@@ -65,45 +66,56 @@ const Item = styled.button<{ $selected: boolean }>`
   }
 `;
 
+// A radio group: one tab stop, arrows move and select (the ARIA radio
+// pattern), and each option is read by the portfolio's own name.
 export function PortfolioSelector({
   portfolios,
   selectedId,
   onSelect,
 }: PortfolioSelectorProps) {
   const buttonRefs = useRef<HTMLButtonElement[]>([]);
+  const headingId = useId();
 
   const handleKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
     index: number
   ) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+    const back = event.key === "ArrowUp" || event.key === "ArrowLeft";
+    if (!forward && !back) return;
     event.preventDefault();
-    const delta = event.key === "ArrowDown" ? 1 : -1;
     const next =
-      (index + delta + portfolios.length) % portfolios.length;
+      (index + (forward ? 1 : -1) + portfolios.length) % portfolios.length;
     buttonRefs.current[next]?.focus();
+    onSelect(portfolios[next].id);
   };
 
   return (
     <Wrapper>
-      <SectionLabel>Portfolios</SectionLabel>
-      <List role="group" aria-label="Portfolio selection">
-        {portfolios.map((portfolio, index) => (
-          <Item
-            key={portfolio.id}
-            type="button"
-            ref={(element) => {
-              if (element) buttonRefs.current[index] = element;
-            }}
-            $selected={portfolio.id === selectedId}
-            aria-pressed={portfolio.id === selectedId}
-            aria-label={`Select ${portfolio.name} portfolio`}
-            onClick={() => onSelect(portfolio.id)}
-            onKeyDown={(event) => handleKeyDown(event, index)}
-          >
-            {portfolio.name}
-          </Item>
-        ))}
+      <SectionLabel as="h2" id={headingId}>
+        Portfolios
+      </SectionLabel>
+      <List role="radiogroup" aria-labelledby={headingId}>
+        {portfolios.map((portfolio, index) => {
+          const selected = portfolio.id === selectedId;
+          return (
+            <Item
+              key={portfolio.id}
+              type="button"
+              role="radio"
+              ref={(element) => {
+                if (element) buttonRefs.current[index] = element;
+              }}
+              $selected={selected}
+              aria-checked={selected}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onSelect(portfolio.id)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+            >
+              {portfolio.name}
+            </Item>
+          );
+        })}
       </List>
     </Wrapper>
   );

@@ -278,6 +278,28 @@ export const Spinner = styled.span`
   vertical-align: -2px;
 `;
 
+// Hidden until focused, then pinned top-left: lets keyboard users jump past
+// the rail straight to the graph or the tools.
+export const SkipLink = styled.a`
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: ${(p) => p.theme.onAccent};
+  background: ${(p) => p.theme.accent};
+  transform: translateY(-200%);
+
+  &:focus {
+    transform: none;
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
+`;
+
 export const VisuallyHidden = styled.span`
   position: absolute;
   width: 1px;

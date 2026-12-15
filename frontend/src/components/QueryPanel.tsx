@@ -1,25 +1,18 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import styled, { keyframes } from "styled-components";
 import { useExplorer } from "../state/ExplorerContext";
 import { ErrorText } from "./ui/primitives";
 
-export interface QueryResult {
-  intent: string;
-  answer: string;
-  audio_url: string;
-  warning: string | null;
-  highlight_node_ids: string[];
-  highlight_edge_ids: string[];
-}
+import { api, BASE_URL } from "../api/client";
+import type { QueryResult } from "../api/types";
+
+export type { QueryResult };
 
 interface QueryPanelProps {
   portfolioId: number;
   onResult: (result: QueryResult | null) => void;
 }
 
-const BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
-  "http://localhost:8000";
 
 const dotPulse = keyframes`
   0%, 100% {
@@ -43,6 +36,7 @@ const FieldGroup = styled.div`
 `;
 
 const PanelLabel = styled.div`
+  font-weight: 600;
   color: ${(p) => p.theme.textMuted};
   font-size: 11px;
   letter-spacing: 1.5px;
@@ -56,8 +50,8 @@ const InputBar = styled.form`
   align-items: center;
   gap: 10px;
   background: ${(p) => p.theme.surface};
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
   border: 1px solid ${(p) => p.theme.border};
   border-radius: 26px;
   padding: 6px 6px 6px 18px;
@@ -123,6 +117,49 @@ const Dot = styled.span<{ $delay: string }>`
   animation-delay: ${(props) => props.$delay};
 `;
 
+const Examples = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+`;
+
+const ExampleChip = styled.button`
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid ${(p) => p.theme.border};
+  background: ${(p) => p.theme.surface};
+  color: ${(p) => p.theme.text};
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: ${(p) => p.theme.borderStrong};
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
+`;
+
+// A short form of a holding name the backend still recognises: it matches any
+// run of words from the name, so company suffixes can go.
+const SUFFIX = /\s+(corporation|corp\.?|inc\.?|co\.?|company|fund|partners)$/i;
+function shortName(label: string): string {
+  let name = label.split(",")[0].trim();
+  while (SUFFIX.test(name)) name = name.replace(SUFFIX, "");
+  return name;
+}
+
 const AnswerCard = styled.div`
   position: relative;
   width: 100%;
@@ -130,8 +167,8 @@ const AnswerCard = styled.div`
   margin-top: 10px;
   overflow-y: auto;
   background: ${(p) => p.theme.surface};
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
   border: 1px solid ${(p) => p.theme.border};
   border-radius: 14px;
   padding: 16px 18px;
@@ -176,7 +213,26 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { online } = useExplorer();
+  const { online, graph } = useExplorer();
+
+  // One example per question type the backend answers; the connection one
+  // names a real pair from this portfolio.
+  const examples = useMemo(() => {
+    const labelOf = (id: string) => graph.nodes.find((node) => node.id === id)?.label;
+    const pair = graph.edges.find(
+      (edge) =>
+        edge.type !== "belongs_to_sector" &&
+        edge.source.startsWith("holding:") &&
+        edge.target.startsWith("holding:")
+    );
+    const from = pair && labelOf(pair.source);
+    const to = pair && labelOf(pair.target);
+    return [
+      "Where is my biggest hidden risk?",
+      ...(from && to ? [`How is ${shortName(from)} connected to ${shortName(to)}?`] : []),
+      "Summarize what I own",
+    ];
+  }, [graph]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -186,9 +242,14 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
     setQuestion("");
   }, [portfolioId, onResult]);
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!question.trim() || loading) return;
+    void ask(question);
+  };
+
+  const ask = async (text: string) => {
+    const question = text.trim();
+    if (!question || loading) return;
     setError(null);
     // The question stays in the box on every failure, so it can be retried.
     if (!online) {
@@ -199,13 +260,7 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
     }
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_URL}/portfolio/${portfolioId}/query`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: question.trim() }),
-      });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      const data: QueryResult = await res.json();
+      const data = await api.ask(portfolioId, question);
       setResult(data);
       onResult(data);
     } catch {
@@ -228,12 +283,12 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
     <>
       <Panel>
         <FieldGroup>
-          <PanelLabel>Ask a Question</PanelLabel>
+          <PanelLabel as="h2">Ask a Question</PanelLabel>
           <InputBar onSubmit={handleSubmit}>
             <Input
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask about this portfolio's risk…"
+              placeholder="Ask a question…"
               aria-label="Ask a question about this portfolio"
               aria-describedby={error ? "query-error" : undefined}
             />
@@ -253,6 +308,23 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
               )}
             </SubmitButton>
           </InputBar>
+          {!result && (
+            <Examples role="group" aria-label="Example questions">
+              {examples.map((example) => (
+                <ExampleChip
+                  key={example}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setQuestion(example);
+                    void ask(example);
+                  }}
+                >
+                  {example}
+                </ExampleChip>
+              ))}
+            </Examples>
+          )}
           {error && (
             <ErrorText id="query-error" role="alert">
               {error}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import styled from "styled-components";
+import { BASE_URL } from "../api/client";
 import { DURATION } from "../styles/motion";
 import type { AudioClip, PortfolioAudio } from "../hooks/usePortfolioData";
 import { useSonification } from "../hooks/useSonification";
@@ -16,9 +17,6 @@ interface AudioNarrationBarProps {
 
 type Clip = "holdings" | "risk";
 
-const BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
-  "http://localhost:8000";
 
 // Sits in the page flow above the layout (not fixed), so a long transcript
 // pushes content down instead of covering the header.
@@ -167,12 +165,12 @@ export function AudioNarrationBar({ portfolio }: AudioNarrationBarProps) {
         </NarrationButton>
       </ButtonRow>
 
-      <div aria-live="polite">
-        {notice && <Notice>{notice}</Notice>}
-        <Transcript>
-          {transcript ?? "Select a clip to hear the portfolio breakdown."}
-        </Transcript>
-      </div>
+      {/* Only the notice is live: reading the transcript aloud would talk
+          over the narration it transcribes. */}
+      <div aria-live="polite">{notice && <Notice>{notice}</Notice>}</div>
+      <Transcript>
+        {transcript ?? "Select a clip to hear the portfolio breakdown."}
+      </Transcript>
 
       <audio
         ref={holdingsRef}

@@ -6,6 +6,7 @@ import type {
   Meta,
   PathsResponse,
   Proposals,
+  QueryResult,
   ShockResponse,
   ThemesResponse,
 } from "./types";
@@ -134,6 +135,8 @@ export const api = {
       }`,
       json("POST")
     ),
+  ask: (id: number, question: string) =>
+    request<QueryResult>(`/portfolio/${id}/query`, json("POST", { question })),
   runAgent: (instruction: string, portfolioId: number | null) =>
     request<AgentRun>(
       "/agent/run",
