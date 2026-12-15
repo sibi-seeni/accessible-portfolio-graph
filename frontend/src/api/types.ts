@@ -129,9 +129,22 @@ export interface AgentRun {
   proposed_exposure_ids: number[];
 }
 
+// POST /portfolio/{id}/query: a natural-language answer, spoken and shown.
+export interface QueryResult {
+  intent: string;
+  answer: string;
+  audio_url: string;
+  warning: string | null;
+  highlight_node_ids: string[];
+  highlight_edge_ids: string[];
+}
+
 // A set of node/edge ids to emphasise on the graph, with a caption.
 export interface Highlight {
   label: string;
   nodeIds: string[];
   edgeIds: string[];
+  // What set it: a tool name, or "insight" for the concentration panel. Lets
+  // the UI badge the highlight only where it came from.
+  source?: string;
 }

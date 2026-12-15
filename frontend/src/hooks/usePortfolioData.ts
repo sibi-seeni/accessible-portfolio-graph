@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BASE_URL } from "../api/client";
 import {
   audio as fixtureAudio,
   graphs as fixtureGraphs,
@@ -69,9 +70,6 @@ export interface PortfolioAudio {
   risk: AudioClip;
 }
 
-const BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
-  "http://localhost:8000";
 
 export interface PortfolioDataOptions {
   depth?: number;

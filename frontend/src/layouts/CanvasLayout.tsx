@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import styled from "styled-components";
 import { AudioNarrationBar } from "../components/AudioNarrationBar";
+import { GraphLoading } from "../components/GraphLoading";
 import { GraphStage } from "../components/GraphStage";
-import { InsightCard } from "../components/InsightCard";
-import { GraphControls, LayoutSwitch } from "../components/LayoutControls";
+import { ConcentrationPanel } from "../components/ConcentrationPanel";
+import {
+  GraphControls,
+  LayoutSwitch,
+  OfflineBadge,
+} from "../components/LayoutControls";
 import { Legend } from "../components/Legend";
 import { ModeToggle } from "../components/ModeToggle";
 import { NewPortfolio } from "../components/NewPortfolio";
@@ -11,28 +16,54 @@ import { ParticleField } from "../components/ParticleField";
 import { PortfolioSelector } from "../components/PortfolioSelector";
 import { QueryPanel } from "../components/QueryPanel";
 import { ToolBody, ToolTabs } from "../components/tools/ToolTabs";
-import { Badge, Button } from "../components/ui/primitives";
+import { Badge, Button, SkipLink } from "../components/ui/primitives";
+import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
+import { DURATION, EASE_OUT } from "../styles/motion";
 import { graphs as fixtureGraphs } from "../mocks/fixtures";
+import { LAYOUT_SWITCH_BAND, LayoutSwitchDock } from "../styles/chrome";
 import { useExplorer } from "../state/ExplorerContext";
 import { TOOL_LABEL } from "../state/tools";
 import type { LayoutProps } from "./types";
 
+// The narration bar (audio mode) sits above the shell in normal flow; the
+// shell takes whatever height is left.
+const Page = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: ${(p) => p.theme.bg};
+`;
+
 const Shell = styled.div`
   position: relative;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 100vh;
   overflow: hidden;
   background: ${(p) => p.theme.bg};
 `;
 
+// The floating chrome the graph must not sit under. The graph layers are
+// inset by these, so zoomToFit frames the graph in the space that's left;
+// opening the drawer changes the inset and the graph glides to re-fit.
+const SIDEBAR_WIDTH = 260;
+const DOCK_CLEARANCE = 150;
+const CARD_WIDTH = 340;
+const DRAWER_WIDTH = 380;
+const EDGE = 20;
+
 const Sidebar = styled.aside`
   position: absolute;
   top: 0;
+  bottom: 0;
   left: 0;
-  height: 100vh;
-  width: 260px;
+  width: ${SIDEBAR_WIDTH}px;
   z-index: 10;
   padding: 28px 20px 32px;
+  background: ${(p) => p.theme.surface};
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  border-right: 1px solid ${(p) => p.theme.border};
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -58,21 +89,33 @@ const Title = styled.h1`
 const Main = styled.main`
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
 `;
 
-const GraphLayer = styled.div<{ $isActive: boolean }>`
+const GraphLayer = styled.div<{ $isActive: boolean; $right: number }>`
   position: absolute;
-  inset: 0;
+  top: ${DOCK_CLEARANCE}px;
+  bottom: ${EDGE}px;
+  left: ${SIDEBAR_WIDTH + EDGE}px;
+  right: ${(p) => p.$right}px;
   pointer-events: ${(p) => (p.$isActive ? "auto" : "none")};
-  transition: opacity 0.7s ease,
-    transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.7s ease;
+  /* A short, decisive swap: the new graph settles in from just behind the
+     old one. Opacity and transform only, so it stays on the compositor;
+     no filter, because a blur over a full-viewport canvas is costly. */
+  transition: opacity ${DURATION.swap}ms ${EASE_OUT},
+    transform ${DURATION.swap}ms ${EASE_OUT};
   opacity: ${(p) => (p.$isActive ? 1 : 0.05)};
-  transform: ${(p) => (p.$isActive ? "scale(1)" : "scale(0.88)")};
-  filter: ${(p) => (p.$isActive ? "none" : "blur(1px) saturate(0.3)")};
+  transform: ${(p) => (p.$isActive ? "scale(1)" : "scale(0.96)")};
   z-index: ${(p) => (p.$isActive ? 2 : 1)};
+
+  /* Keep the crossfade (it explains the switch); drop the scale. */
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 200ms ease;
+    transform: none;
+  }
 `;
+
 
 const Vignette = styled.div`
   position: absolute;
@@ -112,12 +155,24 @@ const DockBar = styled(Glass)`
   padding: 6px 8px;
 `;
 
+const InsightDock = styled.div`
+  position: absolute;
+  right: ${EDGE}px;
+  bottom: ${EDGE}px;
+  width: ${CARD_WIDTH}px;
+  max-height: calc(100% - ${DOCK_CLEARANCE + EDGE}px);
+  overflow-y: auto;
+  z-index: 20;
+  border-radius: 14px;
+`;
+
 const Drawer = styled(Glass)`
   position: absolute;
-  top: 18px;
+  /* Starts below the band that holds the layout switch. */
+  top: ${LAYOUT_SWITCH_BAND + 8}px;
   right: 18px;
   bottom: 18px;
-  width: 380px;
+  width: ${DRAWER_WIDTH}px;
   max-width: calc(100vw - 36px);
   z-index: 30;
   display: flex;
@@ -145,6 +200,22 @@ const DrawerBody = styled.div`
 export function CanvasLayout(props: LayoutProps) {
   const { activeTool, selectedNode, online, highlight } = useExplorer();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [insightCollapsed, setInsightCollapsed] = useState(false);
+  const graphRight = (drawerOpen ? DRAWER_WIDTH + 18 : CARD_WIDTH) + EDGE * 2;
+
+  // Closing the drawer hands focus back to the tab that opened it.
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    dockRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  };
+
+  const onDrawerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closeDrawer();
+  };
 
   // Picking a tool or a node opens the drawer.
   const [lastTool, setLastTool] = useState(activeTool);
@@ -156,119 +227,123 @@ export function CanvasLayout(props: LayoutProps) {
   }
 
   return (
-    <Shell>
-      <a
-        href="#graph-main"
-        style={{ position: "absolute", left: "-9999px", top: "auto", width: "1px", height: "1px", overflow: "hidden" }}
-        onFocus={(event) => {
-          event.currentTarget.style.left = "16px";
-        }}
-        onBlur={(event) => {
-          event.currentTarget.style.left = "-9999px";
-        }}
-      >
-        Skip to graph
-      </a>
+    <Page>
       {props.mode === "audio" && props.narrationPortfolio && (
         <AudioNarrationBar portfolio={props.narrationPortfolio} />
       )}
-      <Sidebar role="navigation" aria-label="Portfolio controls">
-        <TitleRow>
-          <Title>Xposure</Title>
+      <Shell>
+        <SkipLink href="#graph-main">Skip to graph</SkipLink>
+        <LayoutSwitchDock>
           <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
-        </TitleRow>
-        <div>
-          <PortfolioSelector
-            portfolios={props.portfolios}
-            selectedId={props.selectedPortfolioId}
-            onSelect={props.onSelectPortfolio}
-          />
-          <div style={{ marginTop: 10 }}>
-            <NewPortfolio onCreated={props.onPortfolioCreated} disabled={!online} />
-          </div>
-        </div>
-        <ModeToggle mode={props.mode} onToggle={props.onModeChange} />
-        <QueryPanel portfolioId={props.selectedPortfolioId} onResult={props.onQueryResult} />
-        <Legend />
-      </Sidebar>
-      <Main id="graph-main" role="main" aria-label="Portfolio graph visualization">
-        <ParticleField />
-        {props.portfolios.map((portfolio) => {
-          const isActive = portfolio.id === props.selectedPortfolioId;
-          // Inactive layers show the bundled demo graph as a ghost, when there is one.
-          if (!isActive && !fixtureGraphs[portfolio.id]) return null;
-          return (
-            <GraphLayer key={portfolio.id} $isActive={isActive}>
-              <GraphStage
-                portfolioId={portfolio.id}
-                active={isActive}
-                graphData={isActive ? props.graph : undefined}
-                contributingTickers={props.insight?.contributing_tickers ?? []}
-                queryResult={props.queryResult}
-                isAudioVisualMode={props.mode === "audio"}
-              />
-            </GraphLayer>
-          );
-        })}
-        <Vignette />
-        <Dock>
-          <DockBar>
-            <ToolTabs onSelect={() => setDrawerOpen(true)} />
-          </DockBar>
-          <DockBar>
-            <GraphControls />
-          </DockBar>
-          {!online && <Badge $tone="warning">offline · demo data</Badge>}
-        </Dock>
-        {drawerOpen ? (
-          <Drawer role="complementary" aria-label={`${TOOL_LABEL[activeTool]} tool`}>
-            <DrawerHead>
-              <span>
-                {TOOL_LABEL[activeTool]}
-                {highlight && (
-                  <Badge style={{ marginLeft: 8 }}>{highlight.label}</Badge>
-                )}
-              </span>
-              <Button
-                type="button"
-                $variant="ghost"
-                $small
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close tool panel"
-              >
-                ✕
-              </Button>
-            </DrawerHead>
-            <DrawerBody>
-              <ToolBody />
-            </DrawerBody>
-          </Drawer>
-        ) : (
-          props.insight &&
-          props.audio && (
-            <InsightCard
-              portfolioId={props.selectedPortfolioId}
-              insight={props.insight}
-              audio={props.audio}
+        </LayoutSwitchDock>
+        <Sidebar role="navigation" aria-label="Portfolio controls">
+          <TitleRow>
+            <Title>Xposure</Title>
+          </TitleRow>
+          <div>
+            <PortfolioSelector
+              portfolios={props.portfolios}
+              selectedId={props.selectedPortfolioId}
+              onSelect={props.onSelectPortfolio}
             />
-          )
-        )}
-        {props.loading && (
-          <div
-            style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              fontSize: 13,
-              color: "#888899",
-              zIndex: 30,
-            }}
-          >
-            Loading portfolio data…
+            <div style={{ marginTop: 10 }}>
+              <NewPortfolio onCreated={props.onPortfolioCreated} disabled={!online} />
+            </div>
           </div>
-        )}
-      </Main>
-    </Shell>
+          <ModeToggle mode={props.mode} onToggle={props.onModeChange} />
+          <QueryPanel portfolioId={props.selectedPortfolioId} onResult={props.onQueryResult} />
+          <Legend />
+        </Sidebar>
+        <Main id="graph-main" role="main" aria-label="Portfolio graph visualization">
+          {!reducedMotion && <ParticleField />}
+          {props.portfolios.map((portfolio) => {
+            const isActive = portfolio.id === props.selectedPortfolioId;
+            // Inactive layers show the bundled demo graph as a ghost, when there is one.
+            if (!isActive && !fixtureGraphs[portfolio.id]) return null;
+            return (
+              <GraphLayer
+                key={portfolio.id}
+                $isActive={isActive}
+                $right={graphRight}
+                aria-hidden={isActive ? undefined : true}
+                inert={!isActive}
+              >
+                <GraphStage
+                  portfolioId={portfolio.id}
+                  active={isActive}
+                  // Until the new portfolio's data arrives, props.graph still
+                  // holds the previous one; keep showing this layer's own demo
+                  // graph rather than drawing the wrong portfolio.
+                  graphData={
+                    isActive && props.graph.portfolio_id === portfolio.id
+                      ? props.graph
+                      : undefined
+                  }
+                  contributingTickers={props.insight?.contributing_tickers ?? []}
+                  queryResult={props.queryResult}
+                  isAudioVisualMode={props.mode === "audio"}
+                />
+              </GraphLayer>
+            );
+          })}
+          <Vignette />
+          <Dock ref={dockRef}>
+            <DockBar>
+              <ToolTabs onSelect={() => setDrawerOpen(true)} panelVisible={drawerOpen} />
+            </DockBar>
+            <DockBar>
+              <GraphControls />
+            </DockBar>
+            {!online && <OfflineBadge />}
+          </Dock>
+          {drawerOpen ? (
+            <Drawer
+              role="complementary"
+              aria-label={`${TOOL_LABEL[activeTool]} tool`}
+              onKeyDown={onDrawerKeyDown}
+            >
+              <DrawerHead>
+                <span>
+                  {TOOL_LABEL[activeTool]}
+                  {highlight?.source === activeTool && (
+                    <Badge style={{ marginLeft: 8 }}>{highlight.label}</Badge>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  $variant="ghost"
+                  $small
+                  onClick={closeDrawer}
+                  aria-label="Close tool panel"
+                >
+                  ✕
+                </Button>
+              </DrawerHead>
+              <ConcentrationPanel
+                variant="strip"
+                collapsed={insightCollapsed}
+                onCollapsedChange={setInsightCollapsed}
+                transcript={props.audio?.risk.transcript}
+              />
+              <DrawerBody>
+                <ToolBody />
+              </DrawerBody>
+            </Drawer>
+          ) : (
+            props.insight && (
+              <InsightDock>
+                <ConcentrationPanel
+                  variant="card"
+                  collapsed={insightCollapsed}
+                  onCollapsedChange={setInsightCollapsed}
+                  transcript={props.audio?.risk.transcript}
+                />
+              </InsightDock>
+            )
+          )}
+          {props.loading && <GraphLoading />}
+        </Main>
+      </Shell>
+    </Page>
   );
 }

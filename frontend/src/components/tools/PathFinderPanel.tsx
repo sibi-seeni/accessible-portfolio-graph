@@ -111,9 +111,17 @@ export function PathFinderPanel() {
           Include proposals
         </CheckLabel>
       </Row>
-      <Button type="submit" disabled={!online || loading || !source || !target || source === target}>
+      <Button
+        type="submit"
+        aria-describedby={online ? undefined : "tool-offline-note"}
+        disabled={!online || loading || !source || !target || source === target}>
         {loading ? <Spinner /> : "Find paths"}
       </Button>
+      {!online && (
+        <Muted id="tool-offline-note">
+          Finding paths needs the backend running. Start it with uvicorn app.main:app.
+        </Muted>
+      )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {paths && (
         <Stack $gap={8} role="list" aria-label="Paths found" aria-live="polite">

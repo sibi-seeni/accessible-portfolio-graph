@@ -1,3 +1,5 @@
+import { ensureContrast } from "./contrast";
+
 // Locked visual decisions for the graph. See project decisions doc for rationale.
 // Do not infer asset class from naming heuristics at runtime — this table is the
 // source of truth (backend has no asset_class field).
@@ -48,7 +50,8 @@ export const SECTOR_COLOR: Record<string, string> = {
   Semiconductors: "#76B04A",
   Software: "#B0954F",
   Utilities: "#5E7EBF",
-  Automotive: "#D46A6A",
+  // Teal, not red: red is reserved for the flagged-concentration rings.
+  Automotive: "#3C9D9B",
   Energy: "#D4A24A",
   Industrials: "#8A8F99",
   "Materials & Mining": "#A0623D",
@@ -116,6 +119,13 @@ export const GROUP_COLOR: Record<ViaGroup, string> = {
   housing_cycle: "#C97B3D",
 };
 
+// SVG stroke-dasharray for each group, matching the dashes drawn on the graph.
+export const GROUP_DASH: Record<ViaGroup, string | undefined> = {
+  cash_flow: "6,3",
+  financing: "2,4",
+  housing_cycle: undefined,
+};
+
 // The backend now sends asset_class; the ticker table covers the fixtures.
 export function assetClassOf(node: {
   ticker?: string;
@@ -128,11 +138,25 @@ export function assetClassOf(node: {
 }
 
 // Sectors added by people or the agent get a stable colour from their name.
-export function sectorColor(sector: string | undefined): string {
-  if (!sector) return "#8A8F99";
-  const known = SECTOR_COLOR[sector];
-  if (known) return known;
-  let hash = 0;
-  for (const char of sector) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return `hsl(${hash % 360}, 42%, 52%)`;
+// Pass the background it's drawn on (theme.bg) to get the shade of that hue
+// that clears 3:1 there: same palette, a lighter or darker shade per theme.
+export function sectorColor(sector: string | undefined, background?: string): string {
+  let base = "#8A8F99";
+  if (sector) {
+    const known = SECTOR_COLOR[sector];
+    if (known) {
+      base = known;
+    } else {
+      let hash = 0;
+      for (const char of sector) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+      base = `hsl(${hash % 360}, 42%, 52%)`;
+    }
+  }
+  return background ? ensureContrast(base, background) : base;
+}
+
+// An exposure group's colour, contrast-safe on the given background.
+export function groupColor(group: ViaGroup, background?: string): string {
+  const base = GROUP_COLOR[group];
+  return background ? ensureContrast(base, background) : base;
 }

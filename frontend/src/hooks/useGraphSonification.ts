@@ -1,20 +1,12 @@
-import * as Tone from "tone";
+import type { Panner, Synth } from "tone";
 import {
   NODE_TONE_DURATION_SEC,
   SECTOR_NOTES,
   positionToPan,
 } from "../config/sonificationConfig";
+import { loadTone } from "./loadTone";
 
-let synth: Tone.Synth | null = null;
-let panner: Tone.Panner | null = null;
-
-function getVoice(): { synth: Tone.Synth; panner: Tone.Panner } {
-  if (!synth || !panner) {
-    panner = new Tone.Panner(0).toDestination();
-    synth = new Tone.Synth().connect(panner);
-  }
-  return { synth, panner };
-}
+let voice: { synth: Synth; panner: Panner } | null = null;
 
 export async function playNodeTone(
   sectorName: string,
@@ -29,13 +21,17 @@ export async function playNodeTone(
     return;
   }
 
+  const Tone = await loadTone();
   try {
     await Tone.start();
   } catch {
     // ignore audio-context unlock failures
   }
 
-  const voice = getVoice();
+  if (!voice) {
+    const panner = new Tone.Panner(0).toDestination();
+    voice = { panner, synth: new Tone.Synth().connect(panner) };
+  }
   voice.panner.pan.value = positionToPan(x, canvasWidth);
   voice.synth.triggerAttackRelease(note, NODE_TONE_DURATION_SEC);
 }

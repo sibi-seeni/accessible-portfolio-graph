@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
+import { OFFLINE_STATUS_ID } from "./LayoutControls";
 import { Button, ErrorText, Input, Row, Stack } from "./ui/primitives";
 
 export function NewPortfolio({
@@ -29,7 +30,15 @@ export function NewPortfolio({
 
   if (!open) {
     return (
-      <Button type="button" $variant="ghost" $small disabled={disabled} onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        $variant="ghost"
+        $small
+        disabled={disabled}
+        aria-describedby={disabled ? OFFLINE_STATUS_ID : undefined}
+        title={disabled ? "Creating portfolios needs the backend running" : undefined}
+        onClick={() => setOpen(true)}
+      >
         + New portfolio
       </Button>
     );

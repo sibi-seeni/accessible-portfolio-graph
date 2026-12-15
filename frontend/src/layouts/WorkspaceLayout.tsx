@@ -1,27 +1,50 @@
+import { useState } from "react";
 import styled from "styled-components";
 import { AudioNarrationBar } from "../components/AudioNarrationBar";
+import { ConcentrationPanel } from "../components/ConcentrationPanel";
+import { GraphLoading } from "../components/GraphLoading";
 import { GraphStage } from "../components/GraphStage";
-import { GraphControls, LayoutSwitch } from "../components/LayoutControls";
+import {
+  GraphControls,
+  LayoutSwitch,
+  OfflineBadge,
+} from "../components/LayoutControls";
 import { Legend } from "../components/Legend";
 import { ModeToggle } from "../components/ModeToggle";
 import { NewPortfolio } from "../components/NewPortfolio";
 import { PortfolioSelector } from "../components/PortfolioSelector";
 import { QueryPanel } from "../components/QueryPanel";
 import { ToolBody, ToolTabs } from "../components/tools/ToolTabs";
-import { Badge } from "../components/ui/primitives";
+import { Badge, SkipLink } from "../components/ui/primitives";
+import { LAYOUT_SWITCH_BAND, LAYOUT_SWITCH_RESERVE, LayoutSwitchDock } from "../styles/chrome";
 import { useExplorer } from "../state/ExplorerContext";
 import type { LayoutProps } from "./types";
 
-const Shell = styled.div<{ $offset: boolean }>`
+// The narration bar (audio mode) sits above the grid in normal flow, so it
+// can never cover the header; the grid takes the remaining height.
+const Page = styled.div`
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: ${(p) => p.theme.bg};
+
+  @media (max-width: 860px) {
+    height: auto;
+    min-height: 100vh;
+  }
+`;
+
+const Shell = styled.div`
+  position: relative;
   display: grid;
+  flex: 1;
+  min-height: 0;
   grid-template-columns: 260px minmax(0, 1fr) 390px;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: ${LAYOUT_SWITCH_BAND}px minmax(0, 1fr);
   grid-template-areas:
     "top top top"
     "rail stage inspector";
-  height: 100vh;
-  /* Room for the fixed audio narration bar in audio mode. */
-  padding-top: ${(p) => (p.$offset ? "104px" : "0")};
   background: ${(p) => p.theme.bg};
   color: ${(p) => p.theme.text};
 
@@ -30,8 +53,7 @@ const Shell = styled.div<{ $offset: boolean }>`
   }
 
   @media (max-width: 860px) {
-    height: auto;
-    min-height: 100vh;
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 65vh auto;
     grid-template-areas:
@@ -47,7 +69,7 @@ const Top = styled.header`
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 0 16px;
+  padding: 0 ${LAYOUT_SWITCH_RESERVE}px 0 16px;
   border-bottom: 1px solid ${(p) => p.theme.border};
   background: ${(p) => p.theme.surface};
   min-width: 0;
@@ -97,8 +119,13 @@ const StageCaption = styled.div`
   display: flex;
   gap: 8px;
   align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
   font-size: 12px;
   color: ${(p) => p.theme.textMuted};
+  /* A surface, so the caption never sits directly on graph labels. */
+  background: ${(p) => p.theme.surface};
+  border: 1px solid ${(p) => p.theme.border};
   pointer-events: none;
 `;
 
@@ -127,32 +154,30 @@ const InspectorBody = styled.div`
   padding: 16px;
 `;
 
-const Loading = styled.div`
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  font-size: 12px;
-  color: ${(p) => p.theme.textMuted};
-`;
 
 export function WorkspaceLayout(props: LayoutProps) {
   const { online, highlight } = useExplorer();
+  const [insightCollapsed, setInsightCollapsed] = useState(false);
   const holdings = props.graph.nodes.filter((n) => n.type === "holding").length;
   const linked = props.graph.nodes.filter((n) => n.type === "exposure").length;
 
   return (
-    <>
+    <Page>
       {props.mode === "audio" && props.narrationPortfolio && (
         <AudioNarrationBar portfolio={props.narrationPortfolio} />
       )}
-      <Shell $offset={props.mode === "audio"}>
+      <SkipLink href="#graph-main">Skip to graph</SkipLink>
+      <SkipLink href="#inspector">Skip to tools</SkipLink>
+      <Shell>
         <Top>
           <Brand>Xposure</Brand>
           <GraphControls />
           <Spacer />
-          {!online && <Badge $tone="warning">offline · demo data</Badge>}
-          <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
+          {!online && <OfflineBadge />}
         </Top>
+        <LayoutSwitchDock>
+          <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
+        </LayoutSwitchDock>
         <Rail aria-label="Portfolio controls">
           <div>
             <PortfolioSelector
@@ -168,7 +193,7 @@ export function WorkspaceLayout(props: LayoutProps) {
           <QueryPanel portfolioId={props.selectedPortfolioId} onResult={props.onQueryResult} />
           <Legend />
         </Rail>
-        <Stage id="graph-main" aria-label="Portfolio graph visualization">
+        <Stage id="graph-main" aria-label="Portfolio graph visualization" tabIndex={-1}>
           <GraphStage
             portfolioId={props.selectedPortfolioId}
             active
@@ -177,21 +202,27 @@ export function WorkspaceLayout(props: LayoutProps) {
             queryResult={props.queryResult}
             isAudioVisualMode={props.mode === "audio"}
           />
-          {props.loading && <Loading>Loading…</Loading>}
+          {props.loading && <GraphLoading />}
           <StageCaption>
             {holdings} holdings{linked > 0 && ` · ${linked} linked assets`}
             {highlight && <Badge>{highlight.label}</Badge>}
           </StageCaption>
         </Stage>
-        <Inspector aria-label="Inspector">
+        <Inspector id="inspector" aria-label="Inspector" tabIndex={-1}>
+          <ConcentrationPanel
+            variant="strip"
+            collapsed={insightCollapsed}
+            onCollapsedChange={setInsightCollapsed}
+            transcript={props.audio?.risk.transcript}
+          />
           <InspectorTabs>
-            <ToolTabs />
+            <ToolTabs stacked />
           </InspectorTabs>
           <InspectorBody>
             <ToolBody />
           </InspectorBody>
         </Inspector>
       </Shell>
-    </>
+    </Page>
   );
 }

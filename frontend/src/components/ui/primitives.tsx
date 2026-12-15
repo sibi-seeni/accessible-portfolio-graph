@@ -1,4 +1,5 @@
 import styled, { css, keyframes } from "styled-components";
+import { DURATION, EASE_OUT } from "../../styles/motion";
 
 // Theme-aware building blocks shared by both layouts.
 
@@ -73,7 +74,7 @@ const control = css`
   font-size: 13px;
   color: ${(p) => p.theme.text};
   background: ${(p) => p.theme.surfaceRaised};
-  border: 1px solid ${(p) => p.theme.border};
+  border: 1px solid ${(p) => p.theme.controlBorder};
   border-radius: 8px;
   padding: 8px 10px;
 
@@ -132,7 +133,9 @@ export const Button = styled.button<{ $variant?: ButtonVariant; $small?: boolean
   cursor: pointer;
   border: 1px solid transparent;
   white-space: nowrap;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background-color ${DURATION.hover}ms ease,
+    border-color ${DURATION.hover}ms ease,
+    transform ${DURATION.press}ms ${EASE_OUT};
 
   ${(p) => {
     switch (p.$variant) {
@@ -153,14 +156,14 @@ export const Button = styled.button<{ $variant?: ButtonVariant; $small?: boolean
         `;
       case "success":
         return css`
-          background: ${p.theme.accentSoft};
+          background: ${p.theme.successSoft};
           color: ${p.theme.success};
           border-color: transparent;
         `;
       default:
         return css`
           background: ${p.theme.accent};
-          color: ${p.theme.name === "workspace" ? "#071018" : "#ffffff"};
+          color: ${p.theme.onAccent};
         `;
     }
   }}
@@ -168,6 +171,13 @@ export const Button = styled.button<{ $variant?: ButtonVariant; $small?: boolean
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  /* A slight press, so a click feels received. Dropped under reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
   }
 
   &:focus-visible {
@@ -180,7 +190,7 @@ export const Badge = styled.span<{ $tone?: "accent" | "warning" | "danger" | "mu
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.3px;
   padding: 2px 7px;
@@ -191,9 +201,7 @@ export const Badge = styled.span<{ $tone?: "accent" | "warning" | "danger" | "mu
       case "warning":
         return css`
           color: ${p.theme.warning};
-          background: ${p.theme.name === "workspace"
-            ? "rgba(232, 180, 90, 0.14)"
-            : "rgba(168, 109, 20, 0.12)"};
+          background: ${p.theme.warningSoft};
         `;
       case "danger":
         return css`
@@ -270,6 +278,28 @@ export const Spinner = styled.span`
   vertical-align: -2px;
 `;
 
+// Hidden until focused, then pinned top-left: lets keyboard users jump past
+// the rail straight to the graph or the tools.
+export const SkipLink = styled.a`
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: ${(p) => p.theme.onAccent};
+  background: ${(p) => p.theme.accent};
+  transform: translateY(-200%);
+
+  &:focus {
+    transform: none;
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
+`;
+
 export const VisuallyHidden = styled.span`
   position: absolute;
   width: 1px;
@@ -305,5 +335,10 @@ export const Segment = styled.button<{ $active: boolean }>`
   &:focus-visible {
     outline: 2px solid ${(p) => p.theme.focus};
     outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 `;

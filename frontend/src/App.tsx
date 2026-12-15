@@ -14,6 +14,7 @@ import {
 } from "./hooks/usePortfolioData";
 import { CanvasLayout } from "./layouts/CanvasLayout";
 import { WorkspaceLayout } from "./layouts/WorkspaceLayout";
+import { Toast } from "./components/Toast";
 import { ExplorerProvider } from "./state/ExplorerContext";
 import { GlobalStyles } from "./styles/GlobalStyles";
 import { THEMES, type LayoutName } from "./styles/theme";
@@ -131,6 +132,7 @@ function App() {
         ) : (
           <WorkspaceLayout {...layoutProps} />
         )}
+        <Toast />
       </ExplorerProvider>
     </ThemeProvider>
   );

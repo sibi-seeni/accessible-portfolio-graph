@@ -28,6 +28,15 @@ export interface ToolPreset {
   instruction?: string;
 }
 
+// A short message about something that just happened, optionally with a
+// way to reverse it (see components/Toast.tsx).
+export interface ToastMessage {
+  id: number;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => Promise<void> | void;
+}
+
 interface ExplorerState {
   portfolioId: number;
   portfolioName: string;
@@ -51,6 +60,9 @@ interface ExplorerState {
   companies: Company[];
   proposalCount: number;
   reloadProposals: () => void;
+  toast: ToastMessage | null;
+  notify: (toast: Omit<ToastMessage, "id">) => void;
+  dismissToast: () => void;
 }
 
 const Context = createContext<ExplorerState | null>(null);
@@ -86,20 +98,34 @@ export function ExplorerProvider({
   selectNode,
   children,
 }: ProviderProps) {
-  const [highlight, setHighlight] = useState<Highlight | null>(null);
+  const [highlight, setHighlightState] = useState<Highlight | null>(null);
   const [activeTool, setActiveTool] = useState<ToolName>("inspect");
   const [preset, setPreset] = useState<ToolPreset | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [proposalCount, setProposalCount] = useState(0);
   const [proposalsKey, setProposalsKey] = useState(0);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const notify = useCallback(
+    (next: Omit<ToastMessage, "id">) => setToast({ ...next, id: Date.now() }),
+    []
+  );
+  const dismissToast = useCallback(() => setToast(null), []);
 
   // Highlights belong to one portfolio's graph.
   const [highlightPortfolio, setHighlightPortfolio] = useState(portfolioId);
   if (highlightPortfolio !== portfolioId) {
     setHighlightPortfolio(portfolioId);
-    setHighlight(null);
+    setHighlightState(null);
   }
+
+  // Tools don't say who they are; the active tool is the one that set it.
+  const setHighlight = useCallback(
+    (next: Highlight | null) =>
+      setHighlightState(next ? { ...next, source: next.source ?? activeTool } : null),
+    [activeTool]
+  );
 
   useEffect(() => {
     if (!online) return;
@@ -142,13 +168,17 @@ export function ExplorerProvider({
 
   const reloadProposals = useCallback(() => setProposalsKey((k) => k + 1), []);
 
-  // Selecting a node always brings its details into view.
+  // Selecting a node always brings its details into view. Selecting one the
+  // current highlight has dimmed means the person has moved on, so the stale
+  // highlight goes; selecting one inside it keeps the context.
   const selectAndInspect = useCallback(
     (node: GraphNode | null) => {
       selectNode(node);
-      if (node) setActiveTool("inspect");
+      if (!node) return;
+      setActiveTool("inspect");
+      if (highlight && !highlight.nodeIds.includes(node.id)) setHighlightState(null);
     },
-    [selectNode]
+    [selectNode, highlight]
   );
 
   const value = useMemo<ExplorerState>(
@@ -175,6 +205,9 @@ export function ExplorerProvider({
       companies,
       proposalCount,
       reloadProposals,
+      toast,
+      notify,
+      dismissToast,
     }),
     [
       portfolioId,
@@ -184,6 +217,7 @@ export function ExplorerProvider({
       selectedNode,
       selectAndInspect,
       highlight,
+      setHighlight,
       depth,
       setDepth,
       showProposed,
@@ -197,6 +231,9 @@ export function ExplorerProvider({
       companies,
       proposalCount,
       reloadProposals,
+      toast,
+      notify,
+      dismissToast,
     ]
   );
 
