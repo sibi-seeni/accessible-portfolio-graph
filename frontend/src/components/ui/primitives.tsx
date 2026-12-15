@@ -1,4 +1,5 @@
 import styled, { css, keyframes } from "styled-components";
+import { DURATION, EASE_OUT } from "../../styles/motion";
 
 // Theme-aware building blocks shared by both layouts.
 
@@ -132,7 +133,9 @@ export const Button = styled.button<{ $variant?: ButtonVariant; $small?: boolean
   cursor: pointer;
   border: 1px solid transparent;
   white-space: nowrap;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background-color ${DURATION.hover}ms ease,
+    border-color ${DURATION.hover}ms ease,
+    transform ${DURATION.press}ms ${EASE_OUT};
 
   ${(p) => {
     switch (p.$variant) {
@@ -168,6 +171,13 @@ export const Button = styled.button<{ $variant?: ButtonVariant; $small?: boolean
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  /* A slight press, so a click feels received. Dropped under reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
   }
 
   &:focus-visible {

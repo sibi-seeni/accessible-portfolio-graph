@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import * as Tone from "tone";
+import type { Synth } from "tone";
+import { loadTone } from "./loadTone";
 
 const ALERT_CHIME_GAIN_DB = -6;
 
@@ -9,17 +10,19 @@ const delay = (ms: number): Promise<void> =>
   });
 
 export function useSonification() {
-  const synthRef = useRef<Tone.Synth | null>(null);
+  const synthRef = useRef<Synth | null>(null);
 
-  const getSynth = (): Tone.Synth => {
+  const playAlertChime = async (): Promise<void> => {
+    const Tone = await loadTone();
+    try {
+      await Tone.start();
+    } catch {
+      // ignore audio-context unlock failures
+    }
     if (!synthRef.current) {
       synthRef.current = new Tone.Synth().toDestination();
     }
-    return synthRef.current;
-  };
-
-  const playAlertChime = async (): Promise<void> => {
-    const synth = getSynth();
+    const synth = synthRef.current;
     const now = Tone.now();
     synth.volume.value = ALERT_CHIME_GAIN_DB;
     synth.triggerAttackRelease("C5", 0.15, now);

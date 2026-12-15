@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from "react";
 import styled from "styled-components";
+import { DURATION } from "../styles/motion";
 
 interface Portfolio {
   id: number;
@@ -38,8 +39,8 @@ const Item = styled.button<{ $selected: boolean }>`
   font-size: 13px;
   text-align: left;
   border-radius: 10px;
-  transition: background-color 150ms ease, border-color 150ms ease,
-    box-shadow 150ms ease;
+  transition: background-color ${DURATION.hover}ms ease, border-color ${DURATION.hover}ms ease,
+    box-shadow ${DURATION.hover}ms ease;
   backdrop-filter: ${(p) => p.theme.surfaceBlur};
   -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
   background: ${(props) =>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import styled from "styled-components";
+import { DURATION } from "../styles/motion";
 import type { AudioClip, PortfolioAudio } from "../hooks/usePortfolioData";
 import { useSonification } from "../hooks/useSonification";
 
@@ -56,7 +57,7 @@ const NarrationButton = styled.button<{ $active: boolean }>`
   background: ${(p) => (p.$active ? p.theme.accentSoft : p.theme.surface)};
   border: 1px solid
     ${(p) => (p.$active ? p.theme.accent : p.theme.borderStrong)};
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color ${DURATION.hover}ms ease, border-color ${DURATION.hover}ms ease;
 
   &:hover {
     border-color: ${(p) => p.theme.accent};

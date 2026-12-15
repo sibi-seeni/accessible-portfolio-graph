@@ -13,6 +13,7 @@ import { QueryPanel } from "../components/QueryPanel";
 import { ToolBody, ToolTabs } from "../components/tools/ToolTabs";
 import { Badge, Button } from "../components/ui/primitives";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
+import { DURATION, EASE_OUT } from "../styles/motion";
 import { graphs as fixtureGraphs } from "../mocks/fixtures";
 import { useExplorer } from "../state/ExplorerContext";
 import { TOOL_LABEL } from "../state/tools";
@@ -77,18 +78,19 @@ const GraphLayer = styled.div<{ $isActive: boolean }>`
   position: absolute;
   inset: 0;
   pointer-events: ${(p) => (p.$isActive ? "auto" : "none")};
-  transition: opacity 0.7s ease,
-    transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.7s ease;
+  /* A short, decisive swap: the new graph settles in from just behind the
+     old one. Opacity and transform only, so it stays on the compositor;
+     no filter, because a blur over a full-viewport canvas is costly. */
+  transition: opacity ${DURATION.swap}ms ${EASE_OUT},
+    transform ${DURATION.swap}ms ${EASE_OUT};
   opacity: ${(p) => (p.$isActive ? 1 : 0.05)};
-  transform: ${(p) => (p.$isActive ? "scale(1)" : "scale(0.88)")};
-  filter: ${(p) => (p.$isActive ? "none" : "blur(1px) saturate(0.3)")};
+  transform: ${(p) => (p.$isActive ? "scale(1)" : "scale(0.96)")};
   z-index: ${(p) => (p.$isActive ? 2 : 1)};
 
-  /* Keep the crossfade (it explains the switch); drop the scale and blur. */
+  /* Keep the crossfade (it explains the switch); drop the scale. */
   @media (prefers-reduced-motion: reduce) {
     transition: opacity 200ms ease;
     transform: none;
-    filter: ${(p) => (p.$isActive ? "none" : "saturate(0.3)")};
   }
 `;
 
@@ -251,7 +253,14 @@ export function CanvasLayout(props: LayoutProps) {
                 <GraphStage
                   portfolioId={portfolio.id}
                   active={isActive}
-                  graphData={isActive ? props.graph : undefined}
+                  // Until the new portfolio's data arrives, props.graph still
+                // holds the previous one; keep showing this layer's own demo
+                // graph rather than drawing the wrong portfolio.
+                graphData={
+                  isActive && props.graph.portfolio_id === portfolio.id
+                    ? props.graph
+                    : undefined
+                }
                   contributingTickers={props.insight?.contributing_tickers ?? []}
                   queryResult={props.queryResult}
                   isAudioVisualMode={props.mode === "audio"}

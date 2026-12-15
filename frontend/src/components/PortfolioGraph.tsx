@@ -19,6 +19,7 @@ import type {
 } from "../hooks/usePortfolioData";
 import { playNodeTone } from "../hooks/useGraphSonification";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
+import { DURATION } from "../styles/motion";
 import {
   ASSET_CLASS_SHAPE,
   GROUP_COLOR,
@@ -80,6 +81,8 @@ interface ForceGraphHandle {
   d3Force: (name: string) => D3Force | undefined;
   d3ReheatSimulation: () => void;
   zoomToFit: (durationMs?: number, padding?: number) => void;
+  pauseAnimation: () => void;
+  resumeAnimation: () => void;
 }
 
 interface TypedForceGraphProps {
@@ -196,6 +199,11 @@ const visuallyHidden = {
 
 const SECTOR_RADIUS = 18;
 const EXTERNAL_RADIUS = 7;
+const FIT_PADDING = 60;
+
+// On-screen label sizes in CSS px. Labels are drawn in graph space, so they
+// are divided by the zoom scale to stay this size whatever the zoom.
+const LABEL_PX = { sector: 12, holding: 11, external: 11 } as const;
 
 function holdingRadius(weight: number | undefined): number {
   return 8 + (weight ?? 0.1) * 32;
@@ -254,14 +262,16 @@ function drawLabel(
   ctx: CanvasRenderingContext2D,
   x: number,
   centerY: number,
-  fontSize: number,
+  screenPx: number,
+  scale: number,
   label: string,
   color: string,
   bold: boolean,
   pillFill: string
 ): void {
-  const pillPadX = 5;
-  const pillPadY = 2;
+  const fontSize = screenPx / scale;
+  const pillPadX = 5 / scale;
+  const pillPadY = 2 / scale;
 
   ctx.font = `${bold ? "bold " : ""}${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = "center";
@@ -272,7 +282,7 @@ function drawLabel(
   const pillY = centerY - fontSize / 2 - pillPadY;
   const pillW = textWidth + pillPadX * 2;
   const pillH = fontSize + pillPadY * 2;
-  const rad = 4;
+  const rad = 4 / scale;
 
   ctx.fillStyle = pillFill;
   ctx.beginPath();
@@ -369,6 +379,25 @@ function drawQueryHighlightRing(
   strokeRing(ctx, x, y, baseR + 7 + pulse * 6, color, 0.7 - pulse * 0.4, 2);
 }
 
+// Selection: a soft filled halo plus a solid ring. No dashes, so it can't be
+// mistaken for a proposed edge or a dashed relationship line.
+function drawSelection(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string
+): void {
+  const base = ctx.globalAlpha;
+  ctx.globalAlpha = base * 0.16;
+  ctx.beginPath();
+  ctx.arc(x, y, r + 9, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.globalAlpha = base;
+  strokeRing(ctx, x, y, r + 5, color, 0.95, 2);
+}
+
 export function PortfolioGraph({
   portfolioId,
   graphData,
@@ -426,6 +455,25 @@ export function PortfolioGraph({
     }
   }, [size.width, size.height]);
 
+  // A graph without its own data is a Canvas "ghost": drawn, fitted, then
+  // paused so it costs nothing while it sits behind the active graph. The
+  // pause waits out the layer's fade. Declared before the reheat below, so a
+  // ghost that becomes active resumes before it re-lays out.
+  const interactive = Boolean(graphData);
+  useEffect(() => {
+    const forceGraph = graphRef.current;
+    if (!forceGraph) return;
+    if (interactive) {
+      forceGraph.resumeAnimation();
+      return;
+    }
+    const timeout = window.setTimeout(
+      () => graphRef.current?.pauseAnimation(),
+      DURATION.swap + 100
+    );
+    return () => window.clearTimeout(timeout);
+  }, [interactive, size.width, size.height]);
+
   useEffect(() => {
     const forceGraph = graphRef.current;
     if (!forceGraph) return;
@@ -435,14 +483,22 @@ export function PortfolioGraph({
       link.type === "belongs_to_sector" ? 100 : 160
     );
     forceGraph.d3ReheatSimulation();
-  }, [portfolioId, size.width, size.height, data]);
+  }, [portfolioId, size.width, size.height, data, interactive]);
 
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      graphRef.current?.zoomToFit(400, 60);
-    }, 1500);
-    return () => clearTimeout(timeout);
-  }, [portfolioId, data.nodes.length]);
+  // The engine runs one tick after every reheat (cooldownTicks is 0), so
+  // engine-stop is the moment the layout is final: fit the camera then.
+  // New data, or a ghost becoming the active graph, fits instantly; the same
+  // graph in a resized stage glides to the new fit.
+  const fittedRef = useRef<{ data: typeof data; interactive: boolean } | null>(null);
+  const handleEngineStop = () => {
+    const forceGraph = graphRef.current;
+    if (!forceGraph) return;
+    const newLayout =
+      fittedRef.current?.data !== data || fittedRef.current?.interactive !== interactive;
+    fittedRef.current = { data, interactive };
+    const glide = !newLayout && interactive && !reducedMotion;
+    forceGraph.zoomToFit(glide ? DURATION.swap : 0, FIT_PADDING);
+  };
 
   const highlightedNodes = useMemo(
     () => new Set(queryHighlightNodeIds),
@@ -458,9 +514,17 @@ export function PortfolioGraph({
   );
 
   const nodeCanvasObject = useCallback(
-    (node: GraphNodeObject, ctx: CanvasRenderingContext2D) => {
+    (node: GraphNodeObject, ctx: CanvasRenderingContext2D, globalScale: number) => {
       const x = node.x ?? 0;
       const y = node.y ?? 0;
+      const scale = globalScale || 1;
+      // Full names wherever attention is; truncated names elsewhere.
+      const emphasized =
+        node.id === selectedNodeId ||
+        node.id === focusedNodeId ||
+        node.id === hoveredNodeId ||
+        highlightedNodes.has(node.id);
+      const labelFor = (max: number) => (emphasized ? node.label : truncate(node.label, max));
 
       ctx.save();
       ctx.globalAlpha = isDimmed(node.id) ? 0.18 : 1;
@@ -485,8 +549,9 @@ export function PortfolioGraph({
         drawLabel(
           ctx,
           x,
-          y + 32,
-          11,
+          y + SECTOR_RADIUS + 14 / scale,
+          LABEL_PX.sector,
+          scale,
           node.label,
           theme.graph.sectorLabel,
           true,
@@ -514,21 +579,16 @@ export function PortfolioGraph({
           drawQueryHighlightRing(ctx, x, y, EXTERNAL_RADIUS, theme.graph.highlight, animate);
         }
         if (node.id === selectedNodeId) {
-          ctx.beginPath();
-          ctx.arc(x, y, EXTERNAL_RADIUS + 5, 0, Math.PI * 2);
-          ctx.strokeStyle = theme.accent;
-          ctx.lineWidth = 2;
-          ctx.setLineDash([4, 3]);
-          ctx.stroke();
-          ctx.setLineDash([]);
+          drawSelection(ctx, x, y, EXTERNAL_RADIUS, theme.accent);
         }
 
         drawLabel(
           ctx,
           x,
-          y + EXTERNAL_RADIUS + 12,
-          8,
-          truncate(node.label, 16),
+          y + EXTERNAL_RADIUS + 12 / scale,
+          LABEL_PX.external,
+          scale,
+          labelFor(18),
           theme.graph.label,
           false,
           theme.graph.labelPill
@@ -576,18 +636,7 @@ export function PortfolioGraph({
       }
 
       if (node.id === selectedNodeId) {
-        const base = ctx.globalAlpha;
-        ctx.globalAlpha = base * 0.9;
-        ctx.beginPath();
-        ctx.arc(x, y, r + 5, 0, Math.PI * 2);
-        ctx.strokeStyle = theme.accent;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.globalAlpha = base;
-
-        strokeRing(ctx, x, y, r + 9, theme.accent, 0.25, 1);
+        drawSelection(ctx, x, y, r, theme.accent);
       }
 
       // Keyboard focus is a solid ring, so it never reads as the dashed
@@ -599,9 +648,10 @@ export function PortfolioGraph({
       drawLabel(
         ctx,
         x,
-        y + r + 14,
-        9,
-        truncate(node.label, 14),
+        y + r + 14 / scale,
+        LABEL_PX.holding,
+        scale,
+        labelFor(18),
         theme.graph.label,
         false,
         theme.graph.labelPill
@@ -613,6 +663,7 @@ export function PortfolioGraph({
       contributingTickers,
       highlightedNodes,
       focusedNodeId,
+      hoveredNodeId,
       isDimmed,
       theme,
       animate,
@@ -729,7 +780,6 @@ export function PortfolioGraph({
 
   const focusedAnnouncement = focusedNode ? describeFocus(focusedNode) : "";
 
-  const interactive = Boolean(graphData);
   const linkedCount = source?.nodes.filter((node) => node.type === "exposure").length ?? 0;
   const statusText = source
     ? `${source.portfolio_name} portfolio graph loaded with ${
@@ -781,8 +831,10 @@ export function PortfolioGraph({
           d3VelocityDecay={0.3}
           warmupTicks={100}
           cooldownTicks={0}
+          onEngineStop={handleEngineStop}
           linkDirectionalParticles={(link) =>
             reducedMotion ||
+            !interactive ||
             link.type === "belongs_to_sector" ||
             link.status === "proposed" ||
             (dimOthers && !highlightedEdges.has(link.id))
@@ -809,15 +861,12 @@ export function PortfolioGraph({
             }
           }}
           onNodeHover={(node) => {
-            if (!isAudioVisualMode) return;
-            if (!node) {
-              setHoveredNodeId(null);
-              return;
+            const id = node?.id ?? null;
+            if (id === hoveredNodeId) return;
+            setHoveredNodeId(id);
+            if (isAudioVisualMode && node?.type === "holding") {
+              void playNodeTone(node.sector, node.x ?? 0, size.width);
             }
-            if (node.type !== "holding") return;
-            if (node.id === hoveredNodeId) return;
-            setHoveredNodeId(node.id);
-            void playNodeTone(node.sector, node.x ?? 0, size.width);
           }}
           onBackgroundClick={() => onNodeClick?.(null)}
         />

@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { DURATION } from "../styles/motion";
 
 export type Mode = "visual" | "audio";
 
@@ -39,7 +40,7 @@ const Item = styled.button<{ $active: boolean }>`
   font-size: 12px;
   border: none;
   border-radius: 8px;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color ${DURATION.hover}ms ease, color ${DURATION.hover}ms ease;
   background: ${(props) =>
     props.$active ? props.theme.accentSoft : "transparent"};
   color: ${(props) =>
