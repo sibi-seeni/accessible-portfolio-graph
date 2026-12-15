@@ -22,10 +22,10 @@ import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import { DURATION } from "../styles/motion";
 import {
   ASSET_CLASS_SHAPE,
-  GROUP_COLOR,
   VIA_LABEL,
   VIA_TO_GROUP,
   assetClassOf,
+  groupColor,
   sectorColor,
 } from "../config/visualConfig";
 
@@ -319,26 +319,30 @@ function endpointId(end: string | GraphNodeObject): string {
   return typeof end === "object" ? end.id : end;
 }
 
+// Strokes are drawn opaque: their colours are tuned to clear 3:1 against the
+// background, and transparency would quietly undo that. Hierarchy comes from
+// width and dash instead (structural lines are the thinnest).
 function getEdgeStyle(
   link: GraphLinkObject,
   structuralColor: string,
-  proposedColor: string
+  proposedColor: string,
+  background: string
 ): EdgeStyle {
   if (link.type === "belongs_to_sector") {
-    return { strokeStyle: structuralColor, lineWidth: 1.2, alpha: 0.6, dash: [] };
+    return { strokeStyle: structuralColor, lineWidth: 1, alpha: 1, dash: [] };
   }
   if (link.status === "proposed") {
-    return { strokeStyle: proposedColor, lineWidth: 1.4, alpha: 0.85, dash: [3, 3] };
+    return { strokeStyle: proposedColor, lineWidth: 1.4, alpha: 1, dash: [3, 3] };
   }
 
   const group = VIA_TO_GROUP[link.type] ?? "cash_flow";
   if (group === "financing") {
-    return { strokeStyle: GROUP_COLOR.financing, lineWidth: 1.2, alpha: 0.7, dash: [2, 4] };
+    return { strokeStyle: groupColor("financing", background), lineWidth: 1.4, alpha: 1, dash: [2, 4] };
   }
   if (group === "housing_cycle") {
-    return { strokeStyle: GROUP_COLOR.housing_cycle, lineWidth: 1, alpha: 0.6, dash: [] };
+    return { strokeStyle: groupColor("housing_cycle", background), lineWidth: 1.2, alpha: 1, dash: [] };
   }
-  return { strokeStyle: GROUP_COLOR.cash_flow, lineWidth: 1.2, alpha: 0.7, dash: [6, 3] };
+  return { strokeStyle: groupColor("cash_flow", background), lineWidth: 1.4, alpha: 1, dash: [6, 3] };
 }
 
 // 0..1 phase for the pulsing rings. With reduced motion the rings hold still
@@ -539,7 +543,7 @@ export function PortfolioGraph({
       ctx.globalAlpha = isDimmed(node.id) ? 0.38 : 1;
 
       if (node.type === "sector") {
-        const color = sectorColor(node.label);
+        const color = sectorColor(node.label, theme.bg);
 
         ctx.save();
         ctx.shadowColor = color;
@@ -573,7 +577,7 @@ export function PortfolioGraph({
       const shape = ASSET_CLASS_SHAPE[assetClassOf(node)];
 
       if (node.type === "exposure") {
-        const color = sectorColor(node.sector);
+        const color = sectorColor(node.sector, theme.bg);
         ctx.beginPath();
         drawHoldingShape(ctx, shape, x, y, EXTERNAL_RADIUS);
         ctx.fillStyle = theme.graph.externalFill;
@@ -692,7 +696,8 @@ export function PortfolioGraph({
       const { strokeStyle, lineWidth, alpha, dash } = getEdgeStyle(
         link,
         theme.graph.structuralEdge,
-        theme.graph.proposedEdge
+        theme.graph.proposedEdge,
+        theme.bg
       );
       const highlighted = highlightedEdges.has(link.id);
 
@@ -702,7 +707,7 @@ export function PortfolioGraph({
       ctx.lineWidth = lineWidth;
 
       if (highlighted) {
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = 1;
         ctx.lineWidth = ctx.lineWidth + 1.5;
         ctx.strokeStyle = theme.graph.highlight;
       }
@@ -948,7 +953,7 @@ export function PortfolioGraph({
           }
           linkDirectionalParticleSpeed={0.004}
           linkDirectionalParticleColor={(link) =>
-            GROUP_COLOR[VIA_TO_GROUP[link.type] ?? "cash_flow"]
+            groupColor(VIA_TO_GROUP[link.type] ?? "cash_flow", theme.bg)
           }
           onNodeClick={(node) => {
             if (node.type === "holding") {

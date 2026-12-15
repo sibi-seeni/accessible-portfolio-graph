@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import styled from "styled-components";
+import styled, { useTheme } from "styled-components";
 import { api, ApiError } from "../../api/client";
 import {
   ASSET_CLASS_LABEL,
-  GROUP_COLOR,
   GROUP_DASH,
+  groupColor,
   VIA_LABEL,
   VIA_TO_GROUP,
   assetClassOf,
@@ -120,6 +120,7 @@ const HoldingRow = styled.li`
 function NodeDetails({ node }: { node: GraphNode }) {
   const { graph, portfolioId, portfolioName, selectNode, openTool, refresh, online, notify } =
     useExplorer();
+  const theme = useTheme();
   const nameOf = useAssetNames();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [weight, setWeight] = useState(5);
@@ -193,7 +194,7 @@ function NodeDetails({ node }: { node: GraphNode }) {
         <dd>{ASSET_CLASS_LABEL[assetClass]}</dd>
         <dt>Sector</dt>
         <dd>
-          <Dot $color={sectorColor(node.sector)} />
+          <Dot $color={sectorColor(node.sector, theme.bg)} />
           {node.sector ?? "Unknown"}
         </dd>
         {isHolding && (
@@ -283,7 +284,7 @@ function NodeDetails({ node }: { node: GraphNode }) {
         return (
           <Card key={edge.id}>
             <Row $gap={6} $wrap style={{ marginBottom: 4 }}>
-              <EdgeSwatch color={GROUP_COLOR[group]} dash={GROUP_DASH[group]} />
+              <EdgeSwatch color={groupColor(group, theme.bg)} dash={GROUP_DASH[group]} />
               <span aria-hidden="true">{outgoing ? "→" : "←"}</span>
               {otherNode ? (
                 <CounterpartButton
@@ -343,6 +344,7 @@ function NodeDetails({ node }: { node: GraphNode }) {
 
 function Overview() {
   const { graph, selectNode } = useExplorer();
+  const theme = useTheme();
   const holdings = graph.nodes
     .filter((node) => node.type === "holding")
     .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0));
@@ -360,7 +362,7 @@ function Overview() {
       <ul style={{ margin: 0, padding: 0 }}>
         {holdings.map((node) => (
           <HoldingRow key={node.id}>
-            <Dot $color={sectorColor(node.sector)} />
+            <Dot $color={sectorColor(node.sector, theme.bg)} />
             <button className="name" type="button" onClick={() => selectNode(node)}>
               {node.label}
             </button>

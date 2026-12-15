@@ -74,7 +74,7 @@ const control = css`
   font-size: 13px;
   color: ${(p) => p.theme.text};
   background: ${(p) => p.theme.surfaceRaised};
-  border: 1px solid ${(p) => p.theme.border};
+  border: 1px solid ${(p) => p.theme.controlBorder};
   border-radius: 8px;
   padding: 8px 10px;
 

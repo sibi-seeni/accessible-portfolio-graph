@@ -2,8 +2,8 @@ import { useState } from "react";
 import styled, { useTheme } from "styled-components";
 import { VisuallyHidden } from "./ui/primitives";
 import {
-  GROUP_COLOR,
   GROUP_DASH,
+  groupColor,
   type AssetClass,
 } from "../config/visualConfig";
 
@@ -120,11 +120,11 @@ interface ExposureLegendRow {
 }
 
 // Built from the same sources the graph draws with, so the two can't drift.
-function exposureLegend(structural: string, proposed: string): ExposureLegendRow[] {
+function exposureLegend(structural: string, proposed: string, bg: string): ExposureLegendRow[] {
   return [
-    { label: "Cash-flow linked", stroke: GROUP_COLOR.cash_flow, dash: GROUP_DASH.cash_flow },
-    { label: "Financing linked", stroke: GROUP_COLOR.financing, dash: GROUP_DASH.financing },
-    { label: "Housing cycle", stroke: GROUP_COLOR.housing_cycle, dash: GROUP_DASH.housing_cycle },
+    { label: "Cash-flow linked", stroke: groupColor("cash_flow", bg), dash: GROUP_DASH.cash_flow },
+    { label: "Financing linked", stroke: groupColor("financing", bg), dash: GROUP_DASH.financing },
+    { label: "Housing cycle", stroke: groupColor("housing_cycle", bg), dash: GROUP_DASH.housing_cycle },
     { label: "Sector membership", stroke: structural },
     { label: "Proposed, awaiting review", stroke: proposed, dash: "3,3" },
   ];
@@ -174,7 +174,11 @@ function AssetClassIcon({ assetClass }: { assetClass: AssetClass }) {
 export function Legend() {
   const [minimized, setMinimized] = useState(false);
   const theme = useTheme();
-  const exposureRows = exposureLegend(theme.graph.structuralEdge, theme.graph.proposedEdge);
+  const exposureRows = exposureLegend(
+    theme.graph.structuralEdge,
+    theme.graph.proposedEdge,
+    theme.bg
+  );
 
   if (minimized) {
     return (

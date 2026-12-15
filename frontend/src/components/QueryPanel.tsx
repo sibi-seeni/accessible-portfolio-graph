@@ -52,7 +52,7 @@ const InputBar = styled.form`
   background: ${(p) => p.theme.surface};
   backdrop-filter: ${(p) => p.theme.surfaceBlur};
   -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
-  border: 1px solid ${(p) => p.theme.border};
+  border: 1px solid ${(p) => p.theme.controlBorder};
   border-radius: 26px;
   padding: 6px 6px 6px 18px;
   box-shadow: ${(p) => p.theme.shadow};

@@ -176,6 +176,13 @@ against this before wiring the real fetch calls.
   concentration (Automotive is teal for that reason).
 - **Contrast:** light-theme semantic colours are tuned to clear 4.5:1 as small
   text on their surfaces. Re-check with real numbers before changing them.
+- **Graph contrast (WCAG 1.4.11):** draw data colours through
+  `sectorColor(sector, theme.bg)` and `groupColor(group, theme.bg)`, never the
+  raw `SECTOR_COLOR` / `GROUP_COLOR` tables. They keep each hue and shift its
+  lightness until it clears 3:1 on that theme's background
+  (`config/contrast.ts`), so the palette is one set of hues with a shade per
+  theme. Edges are drawn opaque for the same reason. Inputs use
+  `theme.controlBorder` (3:1 or more).
 - **Motion:** use `EASE_OUT` and `DURATION` from `src/styles/motion.ts`. No
   bouncy easing. Everything must honour `prefers-reduced-motion`: CSS via the
   media query, canvas via `usePrefersReducedMotion()` (still rings, no edge

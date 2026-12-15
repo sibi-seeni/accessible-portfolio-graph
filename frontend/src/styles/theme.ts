@@ -10,6 +10,8 @@ export interface AppTheme {
   surfaceBlur: string;
   border: string;
   borderStrong: string;
+  // Outline of inputs and selects: 3:1 against the surface (WCAG 1.4.11).
+  controlBorder: string;
   text: string;
   textMuted: string;
   accent: string;
@@ -46,6 +48,7 @@ export const canvasTheme: AppTheme = {
   surfaceBlur: "blur(16px)",
   border: "rgba(26, 32, 53, 0.14)",
   borderStrong: "rgba(26, 32, 53, 0.28)",
+  controlBorder: "#868995",
   text: "#1a1d2e",
   textMuted: "#5d6070",
   // Semantic colours are tuned to clear 4.5:1 as small text on the glass
@@ -66,10 +69,12 @@ export const canvasTheme: AppTheme = {
     labelPill: "rgba(240, 240, 235, 0.82)",
     sectorLabel: "#0f1117",
     sectorPill: "rgba(240, 240, 235, 0.85)",
-    structuralEdge: "#9a9aa4",
+    // Graph strokes clear 3:1 on bg; data colours are adjusted per theme by
+    // sectorColor / groupColor (config/visualConfig.ts).
+    structuralEdge: "#808089",
     proposedEdge: "#7d7d8a",
     externalFill: "rgba(240, 240, 235, 0.95)",
-    highlight: "#b8901f",
+    highlight: "#96740f",
   },
 };
 
@@ -82,6 +87,7 @@ export const workspaceTheme: AppTheme = {
   surfaceBlur: "none",
   border: "#262f3b",
   borderStrong: "#3a4656",
+  controlBorder: "#66728a",
   text: "#e6e9ef",
   textMuted: "#9aa4b2",
   accent: "#5cc0e6",
@@ -100,7 +106,7 @@ export const workspaceTheme: AppTheme = {
     labelPill: "rgba(21, 27, 35, 0.88)",
     sectorLabel: "#e6e9ef",
     sectorPill: "rgba(21, 27, 35, 0.9)",
-    structuralEdge: "#4a5566",
+    structuralEdge: "#5f6b7e",
     proposedEdge: "#7c8796",
     externalFill: "#0d1117",
     highlight: "#d4af37",
