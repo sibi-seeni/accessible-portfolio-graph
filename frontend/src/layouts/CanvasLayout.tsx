@@ -4,7 +4,11 @@ import { AudioNarrationBar } from "../components/AudioNarrationBar";
 import { GraphLoading } from "../components/GraphLoading";
 import { GraphStage } from "../components/GraphStage";
 import { ConcentrationPanel } from "../components/ConcentrationPanel";
-import { GraphControls, LayoutSwitch, OfflineBadge } from "../components/LayoutControls";
+import {
+  GraphControls,
+  LayoutSwitch,
+  OfflineBadge,
+} from "../components/LayoutControls";
 import { Legend } from "../components/Legend";
 import { ModeToggle } from "../components/ModeToggle";
 import { NewPortfolio } from "../components/NewPortfolio";
@@ -16,6 +20,7 @@ import { Badge, Button, SkipLink } from "../components/ui/primitives";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import { DURATION, EASE_OUT } from "../styles/motion";
 import { graphs as fixtureGraphs } from "../mocks/fixtures";
+import { LAYOUT_SWITCH_BAND, LayoutSwitchDock } from "../styles/chrome";
 import { useExplorer } from "../state/ExplorerContext";
 import { TOOL_LABEL } from "../state/tools";
 import type { LayoutProps } from "./types";
@@ -163,7 +168,8 @@ const InsightDock = styled.div`
 
 const Drawer = styled(Glass)`
   position: absolute;
-  top: 18px;
+  /* Starts below the band that holds the layout switch. */
+  top: ${LAYOUT_SWITCH_BAND + 8}px;
   right: 18px;
   bottom: 18px;
   width: ${DRAWER_WIDTH}px;
@@ -227,10 +233,12 @@ export function CanvasLayout(props: LayoutProps) {
       )}
       <Shell>
         <SkipLink href="#graph-main">Skip to graph</SkipLink>
+        <LayoutSwitchDock>
+          <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
+        </LayoutSwitchDock>
         <Sidebar role="navigation" aria-label="Portfolio controls">
           <TitleRow>
             <Title>Xposure</Title>
-            <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
           </TitleRow>
           <div>
             <PortfolioSelector

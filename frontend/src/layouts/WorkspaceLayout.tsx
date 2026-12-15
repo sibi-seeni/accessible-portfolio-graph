@@ -4,7 +4,11 @@ import { AudioNarrationBar } from "../components/AudioNarrationBar";
 import { ConcentrationPanel } from "../components/ConcentrationPanel";
 import { GraphLoading } from "../components/GraphLoading";
 import { GraphStage } from "../components/GraphStage";
-import { GraphControls, LayoutSwitch, OfflineBadge } from "../components/LayoutControls";
+import {
+  GraphControls,
+  LayoutSwitch,
+  OfflineBadge,
+} from "../components/LayoutControls";
 import { Legend } from "../components/Legend";
 import { ModeToggle } from "../components/ModeToggle";
 import { NewPortfolio } from "../components/NewPortfolio";
@@ -12,6 +16,7 @@ import { PortfolioSelector } from "../components/PortfolioSelector";
 import { QueryPanel } from "../components/QueryPanel";
 import { ToolBody, ToolTabs } from "../components/tools/ToolTabs";
 import { Badge, SkipLink } from "../components/ui/primitives";
+import { LAYOUT_SWITCH_BAND, LAYOUT_SWITCH_RESERVE, LayoutSwitchDock } from "../styles/chrome";
 import { useExplorer } from "../state/ExplorerContext";
 import type { LayoutProps } from "./types";
 
@@ -31,11 +36,12 @@ const Page = styled.div`
 `;
 
 const Shell = styled.div`
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
   grid-template-columns: 260px minmax(0, 1fr) 390px;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: ${LAYOUT_SWITCH_BAND}px minmax(0, 1fr);
   grid-template-areas:
     "top top top"
     "rail stage inspector";
@@ -63,7 +69,7 @@ const Top = styled.header`
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 0 16px;
+  padding: 0 ${LAYOUT_SWITCH_RESERVE}px 0 16px;
   border-bottom: 1px solid ${(p) => p.theme.border};
   background: ${(p) => p.theme.surface};
   min-width: 0;
@@ -168,8 +174,10 @@ export function WorkspaceLayout(props: LayoutProps) {
           <GraphControls />
           <Spacer />
           {!online && <OfflineBadge />}
-          <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
         </Top>
+        <LayoutSwitchDock>
+          <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
+        </LayoutSwitchDock>
         <Rail aria-label="Portfolio controls">
           <div>
             <PortfolioSelector
