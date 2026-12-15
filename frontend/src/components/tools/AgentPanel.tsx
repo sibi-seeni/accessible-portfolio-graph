@@ -149,7 +149,10 @@ export function AgentPanel() {
           </Preset>
         ))}
       </Presets>
-      <Button type="submit" disabled={!online || running || !instruction.trim()}>
+      <Button
+        type="submit"
+        aria-describedby={online ? undefined : "tool-offline-note"}
+        disabled={!online || running || !instruction.trim()}>
         {running ? (
           <>
             <Spinner /> Researching…
@@ -158,6 +161,11 @@ export function AgentPanel() {
           "Run agent"
         )}
       </Button>
+      {!online && (
+        <Muted id="tool-offline-note">
+          The connection agent needs the backend running. Start it with uvicorn app.main:app.
+        </Muted>
+      )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {run && (
         <Stack $gap={10} aria-live="polite">

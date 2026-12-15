@@ -43,11 +43,12 @@ const Tab = styled.button<{ $active: boolean }>`
 
 const Count = styled.span`
   margin-left: 5px;
-  font-size: 10px;
-  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: ${(p) => p.theme.warning};
-  color: #111;
+  background: ${(p) => p.theme.warningSoft};
+  color: ${(p) => p.theme.warning};
 `;
 
 // `onSelect` lets the Canvas layout reopen its drawer even when the clicked

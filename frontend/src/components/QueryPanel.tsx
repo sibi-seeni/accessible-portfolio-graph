@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import styled, { keyframes } from "styled-components";
+import { useExplorer } from "../state/ExplorerContext";
+import { ErrorText } from "./ui/primitives";
 
 export interface QueryResult {
   intent: string;
@@ -60,6 +62,12 @@ const InputBar = styled.form`
   border-radius: 26px;
   padding: 6px 6px 6px 18px;
   box-shadow: ${(p) => p.theme.shadow};
+
+  /* The input itself has no outline, so the whole bar shows focus. */
+  &:focus-within {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
 `;
 
 const Input = styled.input`
@@ -85,8 +93,8 @@ const SubmitButton = styled.button`
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(61, 143, 176, 0.85);
-  color: white;
+  background: ${(p) => p.theme.accent};
+  color: ${(p) => p.theme.onAccent};
   border: none;
   cursor: pointer;
   font-size: 14px;
@@ -96,6 +104,11 @@ const SubmitButton = styled.button`
   &:disabled {
     cursor: default;
     opacity: 0.5;
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
   }
 `;
 
@@ -126,12 +139,12 @@ const AnswerCard = styled.div`
 `;
 
 const WarningBanner = styled.div`
-  background: rgba(230, 160, 40, 0.12);
-  border-left: 3px solid rgba(230, 160, 40, 0.7);
+  background: ${(p) => p.theme.warningSoft};
+  border: 1px solid ${(p) => p.theme.warning};
   padding: 8px 12px;
   border-radius: 6px;
   margin-bottom: 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: ${(p) => p.theme.warning};
 `;
 
@@ -162,10 +175,13 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { online } = useExplorer();
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setResult(null);
+    setError(null);
     onResult(null);
     setQuestion("");
   }, [portfolioId, onResult]);
@@ -173,6 +189,14 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!question.trim() || loading) return;
+    setError(null);
+    // The question stays in the box on every failure, so it can be retried.
+    if (!online) {
+      setError(
+        "Questions need the analysis service. Start the backend, then ask again."
+      );
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`${BASE_URL}/portfolio/${portfolioId}/query`, {
@@ -180,12 +204,16 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: question.trim() }),
       });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
       const data: QueryResult = await res.json();
       setResult(data);
       onResult(data);
     } catch {
       setResult(null);
       onResult(null);
+      setError(
+        "Couldn't get an answer from the analysis service. Your question is kept, so try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -207,6 +235,7 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask about this portfolio's risk…"
               aria-label="Ask a question about this portfolio"
+              aria-describedby={error ? "query-error" : undefined}
             />
             <SubmitButton
               type="submit"
@@ -224,6 +253,11 @@ export function QueryPanel({ portfolioId, onResult }: QueryPanelProps) {
               )}
             </SubmitButton>
           </InputBar>
+          {error && (
+            <ErrorText id="query-error" role="alert">
+              {error}
+            </ErrorText>
+          )}
         </FieldGroup>
         {result && (
           <AnswerCard role="region" aria-label="Answer to your question">

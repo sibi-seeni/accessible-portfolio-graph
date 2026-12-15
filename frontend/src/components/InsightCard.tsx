@@ -22,6 +22,8 @@ const pulse = keyframes`
   }
 `;
 
+// Red is reserved for the flagged concentration, so the card's accents use
+// theme.danger; everything else reads from the theme like the rest of the UI.
 const Card = styled.div`
   position: absolute;
   bottom: 24px;
@@ -32,12 +34,12 @@ const Card = styled.div`
   z-index: 20;
   padding: 20px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(220, 60, 60, 0.25);
-  box-shadow: 0 8px 32px rgba(220, 60, 60, 0.1),
-    0 2px 8px rgba(26, 32, 53, 0.08);
+  color: ${(p) => p.theme.text};
+  background: ${(p) => p.theme.surfaceRaised};
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  border: 1px solid ${(p) => p.theme.dangerSoft};
+  box-shadow: ${(p) => p.theme.shadow};
 `;
 
 const Pill = styled.button`
@@ -52,36 +54,61 @@ const Pill = styled.button`
   cursor: pointer;
   font-family: inherit;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(220, 60, 60, 0.35);
-  box-shadow: 0 4px 16px rgba(220, 60, 60, 0.12);
+  background: ${(p) => p.theme.surfaceRaised};
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  border: 1px solid ${(p) => p.theme.danger};
+  box-shadow: ${(p) => p.theme.shadow};
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
 `;
 
 const PillDot = styled.span`
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(220, 60, 60, 0.8);
+  background: ${(p) => p.theme.danger};
   animation: ${pulse} 1.5s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 `;
 
 const PillText = styled.span`
   font-size: 12px;
   font-weight: 600;
-  color: #1a1d2e;
+  color: ${(p) => p.theme.text};
 `;
 
 const MinimizeButton = styled.button`
   position: absolute;
-  top: 12px;
-  right: 14px;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
   background: none;
   border: none;
+  font-family: inherit;
   font-size: 16px;
-  color: #888899;
+  color: ${(p) => p.theme.textMuted};
   cursor: pointer;
+
+  &:hover {
+    background: ${(p) => p.theme.border};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 1px;
+  }
 `;
 
 const Header = styled.div`
@@ -95,53 +122,57 @@ const HeaderLeft = styled.div`
 `;
 
 const RiskLabel = styled.div`
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 1.2px;
-  color: rgba(220, 60, 60, 0.8);
-  font-weight: 600;
+  color: ${(p) => p.theme.danger};
+  font-weight: 650;
   margin-bottom: 4px;
 `;
 
 const SectorName = styled.div`
   font-size: 16px;
   font-weight: 700;
-  color: #1a1d2e;
+  color: ${(p) => p.theme.text};
 `;
 
 const ScoreBox = styled.div`
   text-align: right;
   flex-shrink: 0;
+  /* Clear the minimize button that sits in this corner. */
+  margin-right: 26px;
 `;
 
 const Percentage = styled.div`
   font-size: 22px;
   font-weight: 800;
-  color: rgba(220, 60, 60, 0.9);
+  font-variant-numeric: tabular-nums;
+  color: ${(p) => p.theme.danger};
 `;
 
 const ScoreLabel = styled.div`
-  font-size: 9px;
-  color: #888899;
+  font-size: 11px;
+  color: ${(p) => p.theme.textMuted};
 `;
 
 const DividerRed = styled.div`
   height: 1px;
-  background: rgba(220, 60, 60, 0.12);
+  background: ${(p) => p.theme.dangerSoft};
   margin: 14px 0;
 `;
 
 const DividerNeutral = styled.div`
   height: 1px;
-  background: rgba(26, 32, 53, 0.08);
+  background: ${(p) => p.theme.border};
   margin: 14px 0;
 `;
 
 const SectionLabel = styled.div`
-  font-size: 10px;
-  color: #888899;
+  font-size: 11px;
+  font-weight: 600;
+  color: ${(p) => p.theme.textMuted};
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 1.2px;
   margin-bottom: 8px;
 `;
 
@@ -158,18 +189,18 @@ const NoteDot = styled.span`
   height: 6px;
   margin-top: 6px;
   border-radius: 50%;
-  background: rgba(220, 60, 60, 0.7);
+  background: ${(p) => p.theme.danger};
 `;
 
 const NoteText = styled.div`
   font-size: 12px;
-  color: #444455;
+  color: ${(p) => p.theme.text};
   line-height: 1.6;
 `;
 
 const AnalysisText = styled.div`
   font-size: 12px;
-  color: #1a1d2e;
+  color: ${(p) => p.theme.text};
   line-height: 1.7;
 `;
 
@@ -192,19 +223,11 @@ export function InsightCard({
     return (
       <Pill
         type="button"
-        role="button"
-        tabIndex={0}
         aria-expanded="false"
         aria-label={`Concentration risk ${insight.percentage.toFixed(
           0
-        )}% — click to expand`}
+        )}%. Expand details`}
         onClick={() => setMinimized(false)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            setMinimized(false);
-          }
-        }}
       >
         <PillDot />
         <PillText>

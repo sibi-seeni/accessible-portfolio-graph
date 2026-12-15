@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -17,8 +18,10 @@ import type {
   PortfolioGraph as PortfolioGraphData,
 } from "../hooks/usePortfolioData";
 import { playNodeTone } from "../hooks/useGraphSonification";
+import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import {
   ASSET_CLASS_SHAPE,
+  GROUP_COLOR,
   VIA_TO_GROUP,
   assetClassOf,
   sectorColor,
@@ -131,7 +134,38 @@ interface PortfolioGraphProps {
   isAudioVisualMode?: boolean;
   // Fade everything outside the highlight (paths, shocks, themes).
   dimOthers?: boolean;
+  // The flagged hidden concentration, so keyboard focus can say when a
+  // holding is part of it even while a tool highlight hides the red rings.
+  concentration?: { sector: string; percentage: number; tickers: string[] } | null;
 }
+
+const KeyHint = styled.p`
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: ${(p) => p.theme.text};
+  background: ${(p) => p.theme.surfaceRaised};
+  border: 1px solid ${(p) => p.theme.borderStrong};
+  box-shadow: ${(p) => p.theme.shadow};
+  pointer-events: none;
+  opacity: 0;
+
+  kbd {
+    font-family: inherit;
+    font-weight: 650;
+  }
+`;
 
 const Container = styled.div`
   position: relative;
@@ -140,11 +174,25 @@ const Container = styled.div`
   outline: none;
 
   &:focus-visible {
-    outline: 2px solid ${(p) => p.theme.accent};
+    outline: 2px solid ${(p) => p.theme.focus};
     outline-offset: -2px;
     border-radius: 8px;
   }
+
+  /* The key hint shows only while the graph has keyboard focus. */
+  &:focus-visible ${KeyHint} {
+    opacity: 1;
+  }
 `;
+
+const visuallyHidden = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  overflow: "hidden",
+  clip: "rect(0,0,0,0)",
+  whiteSpace: "nowrap",
+} as const;
 
 const SECTOR_RADIUS = 18;
 const EXTERNAL_RADIUS = 7;
@@ -256,6 +304,10 @@ interface EdgeStyle {
   dash: number[];
 }
 
+function endpointId(end: string | GraphNodeObject): string {
+  return typeof end === "object" ? end.id : end;
+}
+
 function getEdgeStyle(
   link: GraphLinkObject,
   structuralColor: string,
@@ -270,31 +322,51 @@ function getEdgeStyle(
 
   const group = VIA_TO_GROUP[link.type] ?? "cash_flow";
   if (group === "financing") {
-    return { strokeStyle: "#8B6DAF", lineWidth: 1.2, alpha: 0.7, dash: [2, 4] };
+    return { strokeStyle: GROUP_COLOR.financing, lineWidth: 1.2, alpha: 0.7, dash: [2, 4] };
   }
   if (group === "housing_cycle") {
-    return { strokeStyle: "#C97B3D", lineWidth: 1, alpha: 0.6, dash: [] };
+    return { strokeStyle: GROUP_COLOR.housing_cycle, lineWidth: 1, alpha: 0.6, dash: [] };
   }
-  return { strokeStyle: "#3D8FB0", lineWidth: 1.2, alpha: 0.7, dash: [6, 3] };
+  return { strokeStyle: GROUP_COLOR.cash_flow, lineWidth: 1.2, alpha: 0.7, dash: [6, 3] };
+}
+
+// 0..1 phase for the pulsing rings. With reduced motion the rings hold still
+// at their midpoint, so they still mark the node without moving.
+function pulsePhase(animate: boolean, speed: number, offset = 0): number {
+  if (!animate) return 0.5;
+  return (Math.sin((Date.now() / 1000) * speed + offset) + 1) / 2;
+}
+
+function strokeRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha: number,
+  lineWidth: number
+): void {
+  const base = ctx.globalAlpha;
+  ctx.globalAlpha = base * alpha;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.setLineDash([]);
+  ctx.stroke();
+  ctx.globalAlpha = base;
 }
 
 function drawQueryHighlightRing(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  baseR: number
+  baseR: number,
+  color: string,
+  animate: boolean
 ): void {
-  const t = Date.now() / 1000;
-  const pulse = (Math.sin(t * 3) + 1) / 2;
-  const ringRadius = baseR + 7 + pulse * 6;
-  const ringAlpha = 0.7 - pulse * 0.4;
-
-  ctx.beginPath();
-  ctx.arc(x, y, ringRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(212, 175, 55, ${ringAlpha})`;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([]);
-  ctx.stroke();
+  const pulse = pulsePhase(animate, 3);
+  strokeRing(ctx, x, y, baseR + 7 + pulse * 6, color, 0.7 - pulse * 0.4, 2);
 }
 
 export function PortfolioGraph({
@@ -307,8 +379,12 @@ export function PortfolioGraph({
   queryHighlightEdgeIds = [],
   isAudioVisualMode = false,
   dimOthers = false,
+  concentration = null,
 }: PortfolioGraphProps) {
   const theme = useTheme();
+  const reducedMotion = usePrefersReducedMotion();
+  const animate = !reducedMotion;
+  const hintId = useId();
   const fixtureGraph = graphs[portfolioId] as PortfolioGraphData | undefined;
   const source = graphData ?? fixtureGraph;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -340,24 +416,15 @@ export function PortfolioGraph({
     return () => observer.disconnect();
   }, []);
 
+  // The container is the one keyboard stop for the graph; the canvas itself
+  // stays out of the tab order and the accessibility tree.
   useEffect(() => {
     const canvas = containerRef.current?.querySelector("canvas");
     if (canvas) {
-      canvas.setAttribute(
-        "aria-label",
-        "Interactive portfolio graph. Use the holding detail panel for accessible node information."
-      );
-      canvas.setAttribute("role", "img");
-      canvas.setAttribute("tabIndex", isAudioVisualMode && graphData ? "0" : "-1");
+      canvas.setAttribute("aria-hidden", "true");
+      canvas.setAttribute("tabIndex", "-1");
     }
-  }, [size.width, size.height, isAudioVisualMode, graphData]);
-
-  useEffect(() => {
-    if (!isAudioVisualMode) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFocusedNodeId(null);
-    }
-  }, [isAudioVisualMode]);
+  }, [size.width, size.height]);
 
   useEffect(() => {
     const forceGraph = graphRef.current;
@@ -412,7 +479,7 @@ export function PortfolioGraph({
         ctx.restore();
 
         if (highlightedNodes.has(node.id)) {
-          drawQueryHighlightRing(ctx, x, y, SECTOR_RADIUS);
+          drawQueryHighlightRing(ctx, x, y, SECTOR_RADIUS, theme.graph.highlight, animate);
         }
 
         drawLabel(
@@ -444,7 +511,7 @@ export function PortfolioGraph({
         ctx.setLineDash([]);
 
         if (highlightedNodes.has(node.id)) {
-          drawQueryHighlightRing(ctx, x, y, EXTERNAL_RADIUS);
+          drawQueryHighlightRing(ctx, x, y, EXTERNAL_RADIUS, theme.graph.highlight, animate);
         }
         if (node.id === selectedNodeId) {
           ctx.beginPath();
@@ -484,56 +551,49 @@ export function PortfolioGraph({
       ctx.globalAlpha = 1;
 
       if (highlightedNodes.has(node.id)) {
-        drawQueryHighlightRing(ctx, x, y, r);
+        drawQueryHighlightRing(ctx, x, y, r, theme.graph.highlight, animate);
       }
 
       if (contributingTickers.includes(node.ticker)) {
-        const t = Date.now() / 1000;
+        if (animate) {
+          [0, 0.4].forEach((phaseOffset) => {
+            const pulse = pulsePhase(true, 2.5, phaseOffset);
+            strokeRing(ctx, x, y, r + 6 + pulse * 8, theme.danger, 0.6 - pulse * 0.5, 1.5);
+          });
+        } else {
+          // Two still rings read as "flagged" without any movement.
+          strokeRing(ctx, x, y, r + 6, theme.danger, 0.75, 1.5);
+          strokeRing(ctx, x, y, r + 11, theme.danger, 0.35, 1.5);
+        }
 
-        [0, 0.4].forEach((phaseOffset) => {
-          const pulse = (Math.sin(t * 2.5 + phaseOffset) + 1) / 2;
-          const ringRadius = r + 6 + pulse * 8;
-          const ringAlpha = 0.6 - pulse * 0.5;
-
-          ctx.beginPath();
-          ctx.arc(x, y, ringRadius, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(220, 60, 60, ${ringAlpha})`;
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([]);
-          ctx.stroke();
-        });
-
+        const base = ctx.globalAlpha;
+        ctx.globalAlpha = base * 0.15;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(220, 60, 60, 0.15)";
+        ctx.fillStyle = theme.danger;
         ctx.fill();
+        ctx.globalAlpha = base;
       }
 
       if (node.id === selectedNodeId) {
+        const base = ctx.globalAlpha;
+        ctx.globalAlpha = base * 0.9;
         ctx.beginPath();
         ctx.arc(x, y, r + 5, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(61, 143, 176, 0.9)";
+        ctx.strokeStyle = theme.accent;
         ctx.lineWidth = 2;
         ctx.setLineDash([4, 3]);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.globalAlpha = base;
 
-        ctx.beginPath();
-        ctx.arc(x, y, r + 9, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(61, 143, 176, 0.25)";
-        ctx.lineWidth = 1;
-        ctx.setLineDash([]);
-        ctx.stroke();
+        strokeRing(ctx, x, y, r + 9, theme.accent, 0.25, 1);
       }
 
-      if (isAudioVisualMode && node.id === focusedNodeId) {
-        ctx.beginPath();
-        ctx.arc(x, y, r + 12, 0, Math.PI * 2);
-        ctx.strokeStyle = theme.focus;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([2, 3]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+      // Keyboard focus is a solid ring, so it never reads as the dashed
+      // selection ring or a dashed edge style.
+      if (node.id === focusedNodeId) {
+        strokeRing(ctx, x, y, r + 13, theme.focus, 1, 2.5);
       }
 
       drawLabel(
@@ -553,9 +613,9 @@ export function PortfolioGraph({
       contributingTickers,
       highlightedNodes,
       focusedNodeId,
-      isAudioVisualMode,
       isDimmed,
       theme,
+      animate,
     ]
   );
 
@@ -578,9 +638,9 @@ export function PortfolioGraph({
       ctx.lineWidth = lineWidth;
 
       if (highlighted) {
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = 0.9;
         ctx.lineWidth = ctx.lineWidth + 1.5;
-        ctx.strokeStyle = "rgba(212, 175, 55, 0.9)";
+        ctx.strokeStyle = theme.graph.highlight;
       }
 
       ctx.beginPath();
@@ -594,7 +654,14 @@ export function PortfolioGraph({
   );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!isAudioVisualMode || !graphData) return;
+    if (!graphData) return;
+
+    if (event.key === "Escape") {
+      if (!selectedNodeId) return;
+      event.preventDefault();
+      onNodeClick?.(null);
+      return;
+    }
 
     const holdings = data.nodes
       .filter((node) => node.type === "holding")
@@ -620,7 +687,7 @@ export function PortfolioGraph({
           : (currentIndex + delta + ordered.length) % ordered.length;
       const next = ordered[nextIndex];
       setFocusedNodeId(next.id);
-      void playNodeTone(next.sector, next.x, size.width);
+      if (isAudioVisualMode) void playNodeTone(next.sector, next.x, size.width);
       return;
     }
 
@@ -638,18 +705,52 @@ export function PortfolioGraph({
   const focusedNode = focusedNodeId
     ? data.nodes.find((node) => node.id === focusedNodeId) ?? null
     : null;
-  const focusedAnnouncement = focusedNode
-    ? `${focusedNode.ticker ?? focusedNode.label}, ${
-        focusedNode.sector ?? "unknown"
-      } sector, ${assetClassOf(focusedNode).replace(/_/g, " ")}, ${Math.round(
-        (focusedNode.weight ?? 0) * 100
-      )}% of portfolio`
-    : "";
+  function describeFocus(node: (typeof data.nodes)[number]): string {
+    const connections = data.links.filter(
+      (link) =>
+        link.type !== "belongs_to_sector" &&
+        (endpointId(link.source as string | GraphNodeObject) === node.id ||
+          endpointId(link.target as string | GraphNodeObject) === node.id)
+    ).length;
+    const parts = [
+      node.label,
+      `${node.sector ?? "unknown"} sector`,
+      assetClassOf(node).replace(/_/g, " "),
+      `${Math.round((node.weight ?? 0) * 100)}% of portfolio`,
+    ];
+    if (concentration && node.ticker && concentration.tickers.includes(node.ticker)) {
+      parts.push(
+        `part of the ${Math.round(concentration.percentage)}% ${concentration.sector} concentration`
+      );
+    }
+    parts.push(`${connections} connection${connections === 1 ? "" : "s"}`);
+    return parts.join(", ");
+  }
+
+  const focusedAnnouncement = focusedNode ? describeFocus(focusedNode) : "";
+
+  const interactive = Boolean(graphData);
+  const linkedCount = source?.nodes.filter((node) => node.type === "exposure").length ?? 0;
+  const statusText = source
+    ? `${source.portfolio_name} portfolio graph loaded with ${
+        source.nodes.filter((node) => node.type === "holding").length
+      } holdings and ${
+        source.edges.filter((edge) => edge.type !== "belongs_to_sector").length
+      } exposure connections${
+        linkedCount > 0 ? ` and ${linkedCount} linked assets not held` : ""
+      }.`
+    : "Loading graph...";
 
   return (
     <Container
       ref={containerRef}
-      tabIndex={isAudioVisualMode && graphData ? 0 : -1}
+      tabIndex={interactive ? 0 : -1}
+      role={interactive ? "application" : undefined}
+      aria-roledescription={interactive ? "exposure graph" : undefined}
+      aria-label={
+        interactive && source ? `${source.portfolio_name} exposure graph` : undefined
+      }
+      aria-describedby={interactive ? hintId : undefined}
       onKeyDown={handleKeyDown}
     >
       {size.width > 0 && size.height > 0 && (
@@ -681,6 +782,7 @@ export function PortfolioGraph({
           warmupTicks={100}
           cooldownTicks={0}
           linkDirectionalParticles={(link) =>
+            reducedMotion ||
             link.type === "belongs_to_sector" ||
             link.status === "proposed" ||
             (dimOthers && !highlightedEdges.has(link.id))
@@ -691,13 +793,9 @@ export function PortfolioGraph({
             link.type === "belongs_to_sector" ? 0 : 2
           }
           linkDirectionalParticleSpeed={0.004}
-          linkDirectionalParticleColor={(link) => {
-            const group = VIA_TO_GROUP[link.type];
-            if (group === "cash_flow") return "#3D8FB0";
-            if (group === "financing") return "#8B6DAF";
-            if (group === "housing_cycle") return "#C97B3D";
-            return "#ffffff";
-          }}
+          linkDirectionalParticleColor={(link) =>
+            GROUP_COLOR[VIA_TO_GROUP[link.type] ?? "cash_flow"]
+          }
           onNodeClick={(node) => {
             if (node.type === "holding") {
               if (isAudioVisualMode) {
@@ -724,48 +822,19 @@ export function PortfolioGraph({
           onBackgroundClick={() => onNodeClick?.(null)}
         />
       )}
-      <div
-        role="status"
-        aria-live="polite"
-        aria-label="Graph status"
-        style={{
-          position: "absolute",
-          width: "1px",
-          height: "1px",
-          overflow: "hidden",
-          clip: "rect(0,0,0,0)",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {source
-          ? `${source.portfolio_name} portfolio graph loaded with ${
-              source.nodes.filter((node) => node.type === "holding").length
-            } holdings and ${
-              source.edges.filter((edge) => edge.type !== "belongs_to_sector")
-                .length
-            } exposure connections${
-              source.nodes.some((node) => node.type === "exposure")
-                ? ` and ${
-                    source.nodes.filter((node) => node.type === "exposure").length
-                  } linked assets not held`
-                : ""
-            }.`
-          : "Loading graph..."}
-      </div>
-      {isAudioVisualMode && (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-label="Focused holding"
-          style={{
-            position: "absolute",
-            width: "1px",
-            height: "1px",
-            overflow: "hidden",
-            clip: "rect(0,0,0,0)",
-            whiteSpace: "nowrap",
-          }}
-        >
+      {interactive && (
+        <KeyHint id={hintId}>
+          <kbd>←</kbd> <kbd>→</kbd> move between holdings · <kbd>Enter</kbd> open
+          details · <kbd>Esc</kbd> close details
+        </KeyHint>
+      )}
+      {interactive && (
+        <div role="status" aria-live="polite" aria-label="Graph status" style={visuallyHidden}>
+          {statusText}
+        </div>
+      )}
+      {interactive && (
+        <div role="status" aria-live="polite" aria-label="Focused holding" style={visuallyHidden}>
           {focusedAnnouncement}
         </div>
       )}

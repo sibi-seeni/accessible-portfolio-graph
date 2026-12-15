@@ -24,8 +24,8 @@ const Group = styled.div`
   width: 100%;
   padding: 3px;
   border-radius: 10px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
   background: ${(p) => p.theme.surface};
   border: 1px solid ${(p) => p.theme.border};
   box-shadow: ${(p) => p.theme.shadow};
@@ -39,14 +39,17 @@ const Item = styled.button<{ $active: boolean }>`
   font-size: 12px;
   border: none;
   border-radius: 8px;
-  transition: all 0.2s ease;
+  transition: background-color 150ms ease, color 150ms ease;
   background: ${(props) =>
     props.$active ? props.theme.accentSoft : "transparent"};
   color: ${(props) =>
     props.$active ? props.theme.text : props.theme.textMuted};
   font-weight: ${(props) => (props.$active ? 600 : 400)};
-  box-shadow: ${(props) =>
-    props.$active ? "0 2px 6px rgba(61, 143, 176, 0.2)" : "none"};
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 1px;
+  }
 `;
 
 export function ModeToggle({ mode, onToggle }: ModeToggleProps) {

@@ -38,31 +38,30 @@ const Item = styled.button<{ $selected: boolean }>`
   font-size: 13px;
   text-align: left;
   border-radius: 10px;
-  transition: all 0.2s ease;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 150ms ease, border-color 150ms ease,
+    box-shadow 150ms ease;
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
   background: ${(props) =>
     props.$selected ? props.theme.accentSoft : props.theme.surface};
-  border: ${(props) =>
-    props.$selected
-      ? "1px solid rgba(61, 143, 176, 0.45)"
-      : `1px solid ${props.theme.border}`};
+  border: 1px solid
+    ${(props) => (props.$selected ? props.theme.accent : props.theme.border)};
   color: ${(p) => p.theme.text};
   font-weight: ${(props) => (props.$selected ? 600 : 400)};
-  box-shadow: ${(props) =>
-    props.$selected
-      ? "0 4px 16px rgba(61, 143, 176, 0.18)"
-      : "none"};
 
   ${(props) =>
     !props.$selected &&
     `
       &:hover {
         background: ${props.theme.surfaceRaised};
-        border-color: rgba(61, 143, 176, 0.35);
-        box-shadow: ${props.theme.shadow};
+        border-color: ${props.theme.borderStrong};
       }
     `}
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
 `;
 
 export function PortfolioSelector({

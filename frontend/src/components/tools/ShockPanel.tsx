@@ -100,9 +100,17 @@ export function ShockPanel() {
           </Select>
         </FieldLabel>
       </Row>
-      <Button type="submit" disabled={!online || loading || !ticker}>
+      <Button
+        type="submit"
+        aria-describedby={online ? undefined : "tool-offline-note"}
+        disabled={!online || loading || !ticker}>
         {loading ? <Spinner /> : "Run scenario"}
       </Button>
+      {!online && (
+        <Muted id="tool-offline-note">
+          Running a shock scenario needs the backend running. Start it with uvicorn app.main:app.
+        </Muted>
+      )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {result && (
         <Stack $gap={10} aria-live="polite">

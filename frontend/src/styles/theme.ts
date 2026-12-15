@@ -14,10 +14,14 @@ export interface AppTheme {
   textMuted: string;
   accent: string;
   accentSoft: string;
+  // Text on a solid accent fill (primary buttons, submit).
+  onAccent: string;
   danger: string;
   dangerSoft: string;
   success: string;
+  successSoft: string;
   warning: string;
+  warningSoft: string;
   shadow: string;
   focus: string;
   graph: {
@@ -28,6 +32,8 @@ export interface AppTheme {
     structuralEdge: string;
     proposedEdge: string;
     externalFill: string;
+    // Gold ring for question answers and tool highlights.
+    highlight: string;
   };
 }
 
@@ -42,12 +48,17 @@ export const canvasTheme: AppTheme = {
   borderStrong: "rgba(26, 32, 53, 0.28)",
   text: "#1a1d2e",
   textMuted: "#5d6070",
-  accent: "#2f7fa0",
-  accentSoft: "rgba(61, 143, 176, 0.16)",
-  danger: "#c23b3b",
-  dangerSoft: "rgba(220, 60, 60, 0.12)",
-  success: "#2e8a5a",
-  warning: "#a86d14",
+  // Semantic colours are tuned to clear 4.5:1 as small text on the glass
+  // surfaces and on their own soft tints.
+  accent: "#246a87",
+  accentSoft: "rgba(36, 106, 135, 0.14)",
+  onAccent: "#ffffff",
+  danger: "#a83232",
+  dangerSoft: "rgba(168, 50, 50, 0.12)",
+  success: "#23704a",
+  successSoft: "rgba(35, 112, 74, 0.12)",
+  warning: "#7f520c",
+  warningSoft: "rgba(127, 82, 12, 0.12)",
   shadow: "0 8px 28px rgba(26, 32, 53, 0.12)",
   focus: "#1a1d2e",
   graph: {
@@ -55,9 +66,10 @@ export const canvasTheme: AppTheme = {
     labelPill: "rgba(240, 240, 235, 0.82)",
     sectorLabel: "#0f1117",
     sectorPill: "rgba(240, 240, 235, 0.85)",
-    structuralEdge: "#b0b0b8",
-    proposedEdge: "#9a9aa6",
+    structuralEdge: "#9a9aa4",
+    proposedEdge: "#7d7d8a",
     externalFill: "rgba(240, 240, 235, 0.95)",
+    highlight: "#b8901f",
   },
 };
 
@@ -74,10 +86,13 @@ export const workspaceTheme: AppTheme = {
   textMuted: "#9aa4b2",
   accent: "#5cc0e6",
   accentSoft: "rgba(92, 192, 230, 0.14)",
+  onAccent: "#071018",
   danger: "#f07171",
   dangerSoft: "rgba(240, 113, 113, 0.14)",
   success: "#5fd39a",
+  successSoft: "rgba(95, 211, 154, 0.14)",
   warning: "#e8b45a",
+  warningSoft: "rgba(232, 180, 90, 0.14)",
   shadow: "0 8px 28px rgba(0, 0, 0, 0.45)",
   focus: "#e6e9ef",
   graph: {
@@ -88,6 +103,7 @@ export const workspaceTheme: AppTheme = {
     structuralEdge: "#4a5566",
     proposedEdge: "#7c8796",
     externalFill: "#0d1117",
+    highlight: "#d4af37",
   },
 };
 

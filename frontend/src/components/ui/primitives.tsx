@@ -153,14 +153,14 @@ export const Button = styled.button<{ $variant?: ButtonVariant; $small?: boolean
         `;
       case "success":
         return css`
-          background: ${p.theme.accentSoft};
+          background: ${p.theme.successSoft};
           color: ${p.theme.success};
           border-color: transparent;
         `;
       default:
         return css`
           background: ${p.theme.accent};
-          color: ${p.theme.name === "workspace" ? "#071018" : "#ffffff"};
+          color: ${p.theme.onAccent};
         `;
     }
   }}
@@ -180,7 +180,7 @@ export const Badge = styled.span<{ $tone?: "accent" | "warning" | "danger" | "mu
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.3px;
   padding: 2px 7px;
@@ -191,9 +191,7 @@ export const Badge = styled.span<{ $tone?: "accent" | "warning" | "danger" | "mu
       case "warning":
         return css`
           color: ${p.theme.warning};
-          background: ${p.theme.name === "workspace"
-            ? "rgba(232, 180, 90, 0.14)"
-            : "rgba(168, 109, 20, 0.12)"};
+          background: ${p.theme.warningSoft};
         `;
       case "danger":
         return css`
@@ -305,5 +303,10 @@ export const Segment = styled.button<{ $active: boolean }>`
   &:focus-visible {
     outline: 2px solid ${(p) => p.theme.focus};
     outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 `;

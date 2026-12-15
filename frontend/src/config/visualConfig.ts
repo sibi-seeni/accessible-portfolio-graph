@@ -48,7 +48,8 @@ export const SECTOR_COLOR: Record<string, string> = {
   Semiconductors: "#76B04A",
   Software: "#B0954F",
   Utilities: "#5E7EBF",
-  Automotive: "#D46A6A",
+  // Teal, not red: red is reserved for the flagged-concentration rings.
+  Automotive: "#3C9D9B",
   Energy: "#D4A24A",
   Industrials: "#8A8F99",
   "Materials & Mining": "#A0623D",
@@ -114,6 +115,13 @@ export const GROUP_COLOR: Record<ViaGroup, string> = {
   cash_flow: "#3D8FB0",
   financing: "#8B6DAF",
   housing_cycle: "#C97B3D",
+};
+
+// SVG stroke-dasharray for each group, matching the dashes drawn on the graph.
+export const GROUP_DASH: Record<ViaGroup, string | undefined> = {
+  cash_flow: "6,3",
+  financing: "2,4",
+  housing_cycle: undefined,
 };
 
 // The backend now sends asset_class; the ticker table covers the fixtures.

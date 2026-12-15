@@ -4,6 +4,7 @@ import { api, ApiError } from "../../api/client";
 import {
   ASSET_CLASS_LABEL,
   GROUP_COLOR,
+  GROUP_DASH,
   VIA_LABEL,
   VIA_TO_GROUP,
   assetClassOf,
@@ -12,6 +13,7 @@ import {
 import { useAssetNames } from "../../hooks/useAssetNames";
 import type { GraphNode } from "../../hooks/usePortfolioData";
 import { useExplorer } from "../../state/ExplorerContext";
+import { focusGraph } from "../../utils/focusGraph";
 import {
   Badge,
   Button,
@@ -53,9 +55,14 @@ const Facts = styled.dl`
   }
 `;
 
-const LinkCard = styled(Card)<{ $accent: string }>`
-  border-left: 3px solid ${(p) => p.$accent};
-`;
+// A short sample of the edge as drawn on the graph: same colour, same dashes.
+function EdgeSwatch({ color, dash }: { color: string; dash?: string }) {
+  return (
+    <svg width={22} height={10} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <line x1={1} y1={5} x2={21} y2={5} stroke={color} strokeWidth={2} strokeDasharray={dash} />
+    </svg>
+  );
+}
 
 const HoldingRow = styled.li`
   list-style: none;
@@ -86,15 +93,24 @@ function NodeDetails({ node }: { node: GraphNode }) {
   const { graph, portfolioId, portfolioName, selectNode, openTool, refresh, online } =
     useExplorer();
   const nameOf = useAssetNames();
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [weight, setWeight] = useState(5);
   const [error, setError] = useState<string | null>(null);
   const ticker = node.ticker ?? node.label;
   const isHolding = node.type === "holding";
 
+  // Opening details never pulls focus out of the graph. It only takes focus
+  // when the control that opened it disappeared (e.g. a holdings-list row),
+  // which would otherwise drop focus to <body>.
   useEffect(() => {
-    closeRef.current?.focus();
+    const active = document.activeElement;
+    if (!active || active === document.body) headingRef.current?.focus();
   }, [node.id]);
+
+  const closeDetails = () => {
+    selectNode(null);
+    focusGraph();
+  };
 
   const links = graph.edges.filter(
     (edge) =>
@@ -115,14 +131,19 @@ function NodeDetails({ node }: { node: GraphNode }) {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") selectNode(null);
+    if (event.key !== "Escape") return;
+    // Handled here, so the Canvas drawer doesn't also close.
+    event.stopPropagation();
+    closeDetails();
   };
 
   return (
     <Stack $gap={12} onKeyDown={onKeyDown} aria-label={`Details for ${node.label}`}>
       <Row $gap={8} style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
         <div style={{ minWidth: 0 }}>
-          <Heading>{node.label}</Heading>
+          <Heading ref={headingRef} tabIndex={-1} style={{ outline: "none" }}>
+            {node.label}
+          </Heading>
           <Row $gap={6} style={{ marginTop: 4 }} $wrap>
             <Badge $tone="muted">{ticker}</Badge>
             {!isHolding && <Badge $tone="warning">not held · {node.hop ?? "?"} hop{node.hop === 1 ? "" : "s"} out</Badge>}
@@ -130,11 +151,10 @@ function NodeDetails({ node }: { node: GraphNode }) {
           </Row>
         </div>
         <Button
-          ref={closeRef}
           type="button"
           $variant="ghost"
           $small
-          onClick={() => selectNode(null)}
+          onClick={closeDetails}
           aria-label="Close details"
         >
           ✕
@@ -215,8 +235,9 @@ function NodeDetails({ node }: { node: GraphNode }) {
         const group = VIA_TO_GROUP[edge.type] ?? "cash_flow";
         const id = Number(edge.id.split(":")[1]);
         return (
-          <LinkCard key={edge.id} $accent={GROUP_COLOR[group]}>
+          <Card key={edge.id}>
             <Row $gap={6} $wrap style={{ marginBottom: 4 }}>
+              <EdgeSwatch color={GROUP_COLOR[group]} dash={GROUP_DASH[group]} />
               <strong>
                 {outgoing ? "→" : "←"} {nameOf(other)}
               </strong>
@@ -237,7 +258,7 @@ function NodeDetails({ node }: { node: GraphNode }) {
                 Delete connection
               </Button>
             )}
-          </LinkCard>
+          </Card>
         );
       })}
     </Stack>

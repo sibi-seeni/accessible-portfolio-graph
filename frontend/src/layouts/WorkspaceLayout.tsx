@@ -1,7 +1,7 @@
 import styled from "styled-components";
 import { AudioNarrationBar } from "../components/AudioNarrationBar";
 import { GraphStage } from "../components/GraphStage";
-import { GraphControls, LayoutSwitch } from "../components/LayoutControls";
+import { GraphControls, LayoutSwitch, OfflineBadge } from "../components/LayoutControls";
 import { Legend } from "../components/Legend";
 import { ModeToggle } from "../components/ModeToggle";
 import { NewPortfolio } from "../components/NewPortfolio";
@@ -12,16 +12,29 @@ import { Badge } from "../components/ui/primitives";
 import { useExplorer } from "../state/ExplorerContext";
 import type { LayoutProps } from "./types";
 
-const Shell = styled.div<{ $offset: boolean }>`
+// The narration bar (audio mode) sits above the grid in normal flow, so it
+// can never cover the header; the grid takes the remaining height.
+const Page = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: ${(p) => p.theme.bg};
+
+  @media (max-width: 860px) {
+    height: auto;
+    min-height: 100vh;
+  }
+`;
+
+const Shell = styled.div`
   display: grid;
+  flex: 1;
+  min-height: 0;
   grid-template-columns: 260px minmax(0, 1fr) 390px;
   grid-template-rows: 52px minmax(0, 1fr);
   grid-template-areas:
     "top top top"
     "rail stage inspector";
-  height: 100vh;
-  /* Room for the fixed audio narration bar in audio mode. */
-  padding-top: ${(p) => (p.$offset ? "104px" : "0")};
   background: ${(p) => p.theme.bg};
   color: ${(p) => p.theme.text};
 
@@ -30,8 +43,7 @@ const Shell = styled.div<{ $offset: boolean }>`
   }
 
   @media (max-width: 860px) {
-    height: auto;
-    min-height: 100vh;
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 65vh auto;
     grid-template-areas:
@@ -141,16 +153,16 @@ export function WorkspaceLayout(props: LayoutProps) {
   const linked = props.graph.nodes.filter((n) => n.type === "exposure").length;
 
   return (
-    <>
+    <Page>
       {props.mode === "audio" && props.narrationPortfolio && (
         <AudioNarrationBar portfolio={props.narrationPortfolio} />
       )}
-      <Shell $offset={props.mode === "audio"}>
+      <Shell>
         <Top>
           <Brand>Xposure</Brand>
           <GraphControls />
           <Spacer />
-          {!online && <Badge $tone="warning">offline · demo data</Badge>}
+          {!online && <OfflineBadge />}
           <LayoutSwitch layout={props.layout} onChange={props.onLayoutChange} />
         </Top>
         <Rail aria-label="Portfolio controls">
@@ -177,7 +189,7 @@ export function WorkspaceLayout(props: LayoutProps) {
             queryResult={props.queryResult}
             isAudioVisualMode={props.mode === "audio"}
           />
-          {props.loading && <Loading>Loading…</Loading>}
+          {props.loading && <Loading role="status">Loading…</Loading>}
           <StageCaption>
             {holdings} holdings{linked > 0 && ` · ${linked} linked assets`}
             {highlight && <Badge>{highlight.label}</Badge>}
@@ -192,6 +204,6 @@ export function WorkspaceLayout(props: LayoutProps) {
           </InspectorBody>
         </Inspector>
       </Shell>
-    </>
+    </Page>
   );
 }

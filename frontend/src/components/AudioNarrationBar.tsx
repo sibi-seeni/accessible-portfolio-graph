@@ -19,21 +19,21 @@ const BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   "http://localhost:8000";
 
+// Sits in the page flow above the layout (not fixed), so a long transcript
+// pushes content down instead of covering the header.
 const Bar = styled.section`
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: relative;
   z-index: 40;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px 18px;
-  background: rgba(255, 255, 255, 0.35);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(26, 32, 53, 0.12);
-  box-shadow: 0 8px 24px rgba(26, 32, 53, 0.08);
+  color: ${(p) => p.theme.text};
+  background: ${(p) => p.theme.surfaceRaised};
+  backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  -webkit-backdrop-filter: ${(p) => p.theme.surfaceBlur};
+  border-bottom: 1px solid ${(p) => p.theme.border};
 `;
 
 const ButtonRow = styled.div`
@@ -51,22 +51,20 @@ const NarrationButton = styled.button<{ $active: boolean }>`
   font-size: 14px;
   font-weight: 600;
   text-align: center;
-  color: #1a1d2e;
+  color: ${(p) => p.theme.text};
   border-radius: 12px;
-  transition: all 0.2s ease;
-  background: ${(props) =>
-    props.$active ? "rgba(61, 143, 176, 0.22)" : "rgba(255, 255, 255, 0.5)"};
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: ${(props) =>
-    props.$active
-      ? "1px solid rgba(61, 143, 176, 0.45)"
-      : "1px solid rgba(26, 32, 53, 0.25)"};
-  box-shadow: 0 1px 3px rgba(26, 32, 53, 0.08);
+  background: ${(p) => (p.$active ? p.theme.accentSoft : p.theme.surface)};
+  border: 1px solid
+    ${(p) => (p.$active ? p.theme.accent : p.theme.borderStrong)};
+  transition: background-color 150ms ease, border-color 150ms ease;
 
   &:hover {
-    border-color: rgba(61, 143, 176, 0.45);
-    background: rgba(255, 255, 255, 0.7);
+    border-color: ${(p) => p.theme.accent};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
   }
 `;
 
@@ -76,10 +74,17 @@ const Transcript = styled.p`
   overflow-y: auto;
   font-size: 13px;
   line-height: 1.55;
-  color: #1a1d2e;
+  color: ${(p) => p.theme.text};
 `;
 
-const clipAudio = (ref: RefObject<HTMLAudioElement | null>) => {
+const Notice = styled.p`
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: ${(p) => p.theme.warning};
+`;
+
+const stopClip = (ref: RefObject<HTMLAudioElement | null>) => {
   const element = ref.current;
   if (!element) return;
   element.pause();
@@ -87,28 +92,41 @@ const clipAudio = (ref: RefObject<HTMLAudioElement | null>) => {
 };
 
 export function AudioNarrationBar({ portfolio }: AudioNarrationBarProps) {
+  // The clip whose transcript is shown, and the clip actually playing. They
+  // differ when playback fails: the transcript still shows, but the button
+  // is not marked as pressed.
   const [activeClip, setActiveClip] = useState<Clip | null>(null);
+  const [playingClip, setPlayingClip] = useState<Clip | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const holdingsRef = useRef<HTMLAudioElement | null>(null);
   const riskRef = useRef<HTMLAudioElement | null>(null);
   const { playAlertChime } = useSonification();
 
   useEffect(() => {
-    clipAudio(holdingsRef);
-    clipAudio(riskRef);
+    stopClip(holdingsRef);
+    stopClip(riskRef);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveClip(null);
+    setPlayingClip(null);
+    setNotice(null);
   }, [portfolio.id]);
 
   const handlePlay = async (clip: Clip) => {
     const target = clip === "holdings" ? holdingsRef : riskRef;
     const other = clip === "holdings" ? riskRef : holdingsRef;
 
-    clipAudio(other);
+    stopClip(other);
+    setActiveClip(clip);
+    setNotice(null);
     if (clip === "risk") {
       await playAlertChime();
     }
-    void target.current?.play().catch(() => {});
-    setActiveClip(clip);
+    try {
+      await target.current?.play();
+    } catch {
+      setPlayingClip(null);
+      setNotice("Audio is unavailable right now, so the transcript is shown below.");
+    }
   };
 
   const transcripts: Record<Clip, AudioClip> = {
@@ -117,16 +135,19 @@ export function AudioNarrationBar({ portfolio }: AudioNarrationBarProps) {
   };
   const transcript = activeClip ? transcripts[activeClip].transcript : null;
 
+  const audioEvents = (clip: Clip) => ({
+    onPlaying: () => setPlayingClip(clip),
+    onPause: () => setPlayingClip((current) => (current === clip ? null : current)),
+    onEnded: () => setPlayingClip((current) => (current === clip ? null : current)),
+  });
+
   return (
-    <Bar
-      role="region"
-      aria-label="Audio-visual narration controls"
-    >
+    <Bar role="region" aria-label="Audio-visual narration controls">
       <ButtonRow>
         <NarrationButton
           type="button"
           $active={activeClip === "holdings"}
-          aria-pressed={activeClip === "holdings"}
+          aria-pressed={playingClip === "holdings"}
           onClick={() => {
             void handlePlay("holdings");
           }}
@@ -136,7 +157,7 @@ export function AudioNarrationBar({ portfolio }: AudioNarrationBarProps) {
         <NarrationButton
           type="button"
           $active={activeClip === "risk"}
-          aria-pressed={activeClip === "risk"}
+          aria-pressed={playingClip === "risk"}
           onClick={() => {
             void handlePlay("risk");
           }}
@@ -145,19 +166,24 @@ export function AudioNarrationBar({ portfolio }: AudioNarrationBarProps) {
         </NarrationButton>
       </ButtonRow>
 
-      <Transcript aria-live="polite">
-        {transcript ?? "Select a clip to hear the portfolio breakdown."}
-      </Transcript>
+      <div aria-live="polite">
+        {notice && <Notice>{notice}</Notice>}
+        <Transcript>
+          {transcript ?? "Select a clip to hear the portfolio breakdown."}
+        </Transcript>
+      </div>
 
       <audio
         ref={holdingsRef}
         src={`${BASE_URL}${portfolio.audio.holdings.url}`}
         preload="none"
+        {...audioEvents("holdings")}
       />
       <audio
         ref={riskRef}
         src={`${BASE_URL}${portfolio.audio.risk.url}`}
         preload="none"
+        {...audioEvents("risk")}
       />
     </Bar>
   );

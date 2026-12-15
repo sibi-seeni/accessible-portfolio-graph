@@ -1,6 +1,10 @@
 import { useState } from "react";
-import styled from "styled-components";
-import type { AssetClass } from "../config/visualConfig";
+import styled, { useTheme } from "styled-components";
+import {
+  GROUP_COLOR,
+  GROUP_DASH,
+  type AssetClass,
+} from "../config/visualConfig";
 
 const LegendRoot = styled.div`
   margin-top: 8px;
@@ -49,13 +53,29 @@ const LegendDivider = styled.div`
 
 const LegendMinimizeButton = styled.button`
   position: absolute;
-  top: 12px;
-  right: 14px;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
   background: none;
   border: none;
+  font-family: inherit;
   font-size: 16px;
   color: ${(p) => p.theme.textMuted};
   cursor: pointer;
+
+  &:hover {
+    background: ${(p) => p.theme.border};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 1px;
+  }
 `;
 
 const LegendPill = styled.button`
@@ -75,6 +95,11 @@ const LegendPill = styled.button`
   font-size: 12px;
   font-weight: 600;
   color: ${(p) => p.theme.text};
+
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.focus};
+    outline-offset: 2px;
+  }
 `;
 
 const ASSET_CLASS_LEGEND: { assetClass: AssetClass; label: string }[] = [
@@ -92,13 +117,16 @@ interface ExposureLegendRow {
   opacity?: number;
 }
 
-const EXPOSURE_LEGEND: ExposureLegendRow[] = [
-  { label: "Cash-flow linked", stroke: "#3D8FB0", dash: "6,3" },
-  { label: "Financing linked", stroke: "#8B6DAF", dash: "2,4" },
-  { label: "Housing cycle", stroke: "#C97B3D" },
-  { label: "Sector membership", stroke: "#666666", opacity: 0.6 },
-  { label: "Proposed, awaiting review", stroke: "#9a9aa6", dash: "3,3" },
-];
+// Built from the same sources the graph draws with, so the two can't drift.
+function exposureLegend(structural: string, proposed: string): ExposureLegendRow[] {
+  return [
+    { label: "Cash-flow linked", stroke: GROUP_COLOR.cash_flow, dash: GROUP_DASH.cash_flow },
+    { label: "Financing linked", stroke: GROUP_COLOR.financing, dash: GROUP_DASH.financing },
+    { label: "Housing cycle", stroke: GROUP_COLOR.housing_cycle, dash: GROUP_DASH.housing_cycle },
+    { label: "Sector membership", stroke: structural },
+    { label: "Proposed, awaiting review", stroke: proposed, dash: "3,3" },
+  ];
+}
 
 function AssetClassIcon({ assetClass }: { assetClass: AssetClass }) {
   const fill = "currentColor";
@@ -143,22 +171,17 @@ function AssetClassIcon({ assetClass }: { assetClass: AssetClass }) {
 
 export function Legend() {
   const [minimized, setMinimized] = useState(false);
+  const theme = useTheme();
+  const exposureRows = exposureLegend(theme.graph.structuralEdge, theme.graph.proposedEdge);
 
   if (minimized) {
     return (
       <LegendRoot>
         <LegendPill
           type="button"
-          role="button"
-          tabIndex={0}
+          aria-expanded="false"
           aria-label="Expand legend"
           onClick={() => setMinimized(false)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              setMinimized(false);
-            }
-          }}
         >
           <svg width={14} height={14} viewBox="0 0 20 20" aria-hidden="true">
             <circle cx={10} cy={10} r={6} fill="currentColor" />
@@ -175,6 +198,7 @@ export function Legend() {
         <LegendMinimizeButton
           type="button"
           aria-label="Minimize legend"
+          aria-expanded="true"
           onClick={() => setMinimized(true)}
         >
           −
@@ -192,9 +216,23 @@ export function Legend() {
           </svg>
           <LegendLabel>Linked asset, not held</LegendLabel>
         </LegendRow>
+        <LegendRow>
+          <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx={10} cy={10} r={8.5} fill="none" stroke="currentColor" strokeWidth={2.5} />
+          </svg>
+          <LegendLabel>Sector hub (larger, labelled ring)</LegendLabel>
+        </LegendRow>
+        <LegendRow>
+          <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx={10} cy={10} r={4} fill="currentColor" />
+            <circle cx={10} cy={10} r={6.5} fill="none" stroke={theme.danger} strokeWidth={1.5} />
+            <circle cx={10} cy={10} r={9} fill="none" stroke={theme.danger} strokeWidth={1.5} opacity={0.45} />
+          </svg>
+          <LegendLabel>Part of the flagged concentration</LegendLabel>
+        </LegendRow>
         <LegendDivider />
         <LegendTitle>Exposure Type</LegendTitle>
-        {EXPOSURE_LEGEND.map((row) => (
+        {exposureRows.map((row) => (
           <LegendRow key={row.label}>
             <svg width={32} height={12} aria-hidden="true">
               <line

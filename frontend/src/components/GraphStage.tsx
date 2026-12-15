@@ -22,8 +22,15 @@ export function GraphStage({
   queryResult,
   isAudioVisualMode,
 }: GraphStageProps) {
-  const { highlight, selectedNode, selectNode } = useExplorer();
+  const { highlight, selectedNode, selectNode, insight } = useExplorer();
   const toolHighlight = active ? highlight : null;
+  const concentration = insight
+    ? {
+        sector: insight.sector,
+        percentage: insight.percentage,
+        tickers: insight.contributing_tickers,
+      }
+    : null;
 
   return (
     <PortfolioGraph
@@ -36,6 +43,7 @@ export function GraphStage({
       queryHighlightEdgeIds={toolHighlight?.edgeIds ?? queryResult?.highlight_edge_ids ?? []}
       isAudioVisualMode={isAudioVisualMode}
       dimOthers={Boolean(toolHighlight)}
+      concentration={concentration}
     />
   );
 }

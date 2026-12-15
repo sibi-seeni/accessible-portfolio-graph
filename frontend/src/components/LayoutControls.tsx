@@ -1,7 +1,31 @@
 import styled from "styled-components";
 import type { LayoutName } from "../styles/theme";
 import { useExplorer } from "../state/ExplorerContext";
-import { Button, CheckLabel, Row, Segment, SegmentGroup } from "./ui/primitives";
+import {
+  Badge,
+  Button,
+  CheckLabel,
+  Row,
+  Segment,
+  SegmentGroup,
+  VisuallyHidden,
+} from "./ui/primitives";
+
+// Controls disabled while offline point at this badge with aria-describedby,
+// so a screen reader says why they're unavailable. One layout renders at a
+// time, so the id stays unique.
+export const OFFLINE_STATUS_ID = "offline-status";
+
+export function OfflineBadge() {
+  return (
+    <Badge $tone="warning" id={OFFLINE_STATUS_ID} title="Start the backend to use depth, proposals and the analysis tools">
+      offline · demo data
+      <VisuallyHidden>
+        . Depth, proposals and the analysis tools need the backend running.
+      </VisuallyHidden>
+    </Badge>
+  );
+}
 
 export function LayoutSwitch({
   layout,
@@ -46,7 +70,11 @@ export function GraphControls() {
   return (
     <Row $gap={10} $wrap>
       <DepthLabel id="depth-label">Depth</DepthLabel>
-      <SegmentGroup role="group" aria-labelledby="depth-label">
+      <SegmentGroup
+        role="group"
+        aria-labelledby="depth-label"
+        aria-describedby={online ? undefined : OFFLINE_STATUS_ID}
+      >
         {[1, 2, 3].map((value) => (
           <Segment
             key={value}
@@ -61,11 +89,12 @@ export function GraphControls() {
           </Segment>
         ))}
       </SegmentGroup>
-      <CheckLabel>
+      <CheckLabel style={online ? undefined : { opacity: 0.45, cursor: "not-allowed" }}>
         <input
           type="checkbox"
           checked={showProposed}
           disabled={!online}
+          aria-describedby={online ? undefined : OFFLINE_STATUS_ID}
           onChange={(e) => setShowProposed(e.target.checked)}
         />
         Proposals
